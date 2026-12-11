@@ -1,0 +1,28 @@
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+
+# Dependencies and browser downloads
+node_modules/
+playwright/.cache/
+
+# Generated captures, manuals, and audit artifacts (may contain app data)
+/captures/
+/out/
+/reports/
+/preview-pages/
+*.pdf
+
+# Local scratch and verification output
+/.tmp-verify/
+/tmp/
+
+# Font files need their applicable license and attribution before redistribution
+/assets/fonts/*.ttf
+
+# OS/editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
