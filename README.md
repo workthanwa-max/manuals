@@ -74,3 +74,4 @@ node engine/cli.mjs audit   --manifest ./manual-spec/annotations-manifest.json
 หากต้องการให้ AI Agent ในโปรเจกต์อื่นเรียกใช้สกิลนี้ได้อัตโนมัติ ให้คัดลอกหรือ symlink โฟลเดอร์ `.agents/skills/visual-user-manual/` ไปไว้ใน `.agents/skills/` ของโปรเจกต์นั้น (หรือ `~/.gemini/config/skills/`)
 
 ค่าบัญชีใน `manual-config.md` เป็นช่องว่างสำหรับตัวอย่าง ให้ใส่เฉพาะบัญชีทดสอบก่อนสร้าง spec ห้ามใส่รหัสผ่านหรือข้อมูลส่วนบุคคลจริงในไฟล์ที่จะ commit
+# manuals
