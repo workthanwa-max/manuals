@@ -45,6 +45,7 @@ export {
 
 export {
   buildChapterBanner,
+  buildChapterSectionHtml,
   buildFrontMatterHtml,
   buildFoundationChapterHtml,
   buildGlossaryChapterHtml,

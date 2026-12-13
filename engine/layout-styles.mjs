@@ -303,7 +303,10 @@ export function buildDocumentCss(fonts, theme, options = {}) {
       page-break-after: avoid;
     }
 
-    .chapter-start {
+    .chapter-start,
+    section:not(:first-child):has(> .chapter-banner):not(.no-page-break),
+    body > :not(:first-child):has(> .chapter-banner):not(.no-page-break),
+    body > .chapter-banner:not(:first-child):not(.no-page-break) {
       break-before: page;
       page-break-before: always;
     }
@@ -312,8 +315,15 @@ export function buildDocumentCss(fonts, theme, options = {}) {
       border-bottom: 2px solid ${theme.primary};
       padding: 0 0 8px 0;
       margin-bottom: 16px;
+      break-inside: avoid;
+      page-break-inside: avoid;
       break-after: avoid;
       page-break-after: avoid;
+    }
+
+    .no-page-break > .chapter-banner,
+    .chapter-banner.no-page-break {
+      margin-top: 18px;
     }
 
     .chapter-kicker {
@@ -693,7 +703,7 @@ export function buildDocumentCss(fonts, theme, options = {}) {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 10px;
-      margin-top: 8px;
+      margin: 8px 0 14px 0;
     }
     .glossary-card {
       border: 1px solid #CBD5E1;

@@ -9,6 +9,17 @@ export function buildChapterBanner({ kicker, title }) {
   `;
 }
 
+export function buildChapterSectionHtml({ id, kicker, title, bodyHtml = '', pageBreak = true }) {
+  const cls = pageBreak ? 'chapter-start' : 'no-page-break';
+  const idAttr = id ? ` id="${escapeHtml(id)}"` : '';
+  return `
+    <section class="${cls}"${idAttr}>
+      ${buildChapterBanner({ kicker, title })}
+      ${bodyHtml}
+    </section>
+  `;
+}
+
 /**
  * Renders Document Control, Revision History, PDPA Notice, Preface, and Table of Contents.
  */
