@@ -1,0 +1,33 @@
+{
+  "name": "visual-user-manual",
+  "version": "1.0.0",
+  "description": "Self-contained visual user manual PDF generator with Playwright DOM annotations, PDPA scrubbing, UI audit, and two-pass TOC.",
+  "type": "module",
+  "main": "./engine/index.mjs",
+  "exports": {
+    ".": "./engine/index.mjs"
+  },
+  "bin": {
+    "manual": "./engine/cli.mjs",
+    "visual-user-manual": "./engine/cli.mjs"
+  },
+  "files": [
+    "engine/",
+    "assets/fonts/Sarabun-*.ttf",
+    "assets/fonts/OFL.txt",
+    ".agents/",
+    "manual-config.md",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": [
+    "user-manual",
+    "pdf",
+    "playwright",
+    "documentation",
+    "thai-pdf"
+  ],
+  "license": "ISC"
+}

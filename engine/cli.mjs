@@ -4,6 +4,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   buildManuals,
+  installIntoProject,
   loadManualConfigMd,
   renderPreviewPages,
   runCapture,
@@ -41,6 +42,7 @@ async function loadSpec(specArg) {
 
 function printUsage() {
   console.log(`Usage:
+  node engine/cli.mjs install [--dir ./manuals] [--no-skill] [--no-scripts] [--force]
   node engine/cli.mjs init    --config <manual-config.md> [--out ./manual-spec] [--force]
   node engine/cli.mjs capture --spec <path> [--only <flowKey>] [--out-dir <dir>] [--base-url <url>] [--audit-report <path>] [--playwright-path <path>]
   node engine/cli.mjs build   --spec <path> [--only <manualName>] [--out-dir <dir>] [--captures-root <dir>] [--manifest <path>] [--preview] [--preview-dir <dir>] [--dpi 150] [--playwright-path <path>]
@@ -54,6 +56,46 @@ async function main() {
   if (!command || flags.help || command === '--help' || command === '-h') {
     printUsage();
     process.exit(0);
+  }
+
+  if (command === 'install') {
+    const res = await installIntoProject({
+      projectRoot: process.cwd(),
+      dir: typeof flags.dir === 'string' ? flags.dir : 'manuals',
+      force: Boolean(flags.force),
+      includeSkill: !flags['no-skill'],
+      addScripts: !flags['no-scripts'],
+    });
+    const relTarget = path.relative(process.cwd(), res.targetDir) || '.';
+    console.log(`Installed standalone Visual User Manual toolkit into: ${relTarget}`);
+    console.log(`  - Engine: ${path.relative(process.cwd(), res.engineDir)}`);
+    if (res.configCopied) {
+      console.log(`  - Config: ${path.relative(process.cwd(), res.configPath)}`);
+    }
+    if (res.skillDir) {
+      console.log(`  - Skill:  ${path.relative(process.cwd(), res.skillDir)}`);
+    }
+    if (res.copiedFontCount > 0) {
+      console.log(`  - Fonts:  copied ${res.copiedFontCount} .ttf file(s) into ${path.relative(process.cwd(), res.fontsDir)}`);
+    } else {
+      console.log(`  - Fonts:  place licensed .ttf font files into ${path.relative(process.cwd(), res.fontsDir)}`);
+    }
+    if (res.addedScripts.length > 0) {
+      console.log(`  - package.json scripts added: ${res.addedScripts.join(', ')}`);
+      console.log('\nNext steps:');
+      console.log(`  1. Edit ${path.relative(process.cwd(), res.configPath)}`);
+      console.log('  2. npm run manual:init');
+      console.log('  3. npm run manual:all');
+    } else {
+      const cliRel = path.relative(process.cwd(), path.join(res.engineDir, 'cli.mjs'));
+      const cfgRel = path.relative(process.cwd(), res.configPath);
+      const specRel = path.join(relTarget, 'manual-spec');
+      console.log('\nNext steps:');
+      console.log(`  1. Edit ${cfgRel}`);
+      console.log(`  2. node ${cliRel} init --config ${cfgRel} --out ${specRel}`);
+      console.log(`  3. node ${cliRel} all --spec ${path.join(specRel, 'index.mjs')} --preview`);
+    }
+    return;
   }
 
   if (command === 'init') {
@@ -133,7 +175,7 @@ async function main() {
     return;
   }
 
-  throw new Error(`Unknown command "${command}". Expected one of: init, capture, build, audit, preview, all.`);
+  throw new Error(`Unknown command "${command}". Expected one of: install, init, capture, build, audit, preview, all.`);
 }
 
 main().catch((err) => {

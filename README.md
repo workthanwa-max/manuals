@@ -27,7 +27,7 @@
 │   ├── components.mjs                       # ตัวสร้าง Front Matter, บทนำ, Glossary, Appendices
 │   ├── pdf-builder.mjs                      # Two-pass TOC resolver + Ghostscript merge + preview PNG
 │   └── playwright-loader.mjs                # ตัวโหลด Playwright แบบยืดหยุ่น
-├── assets/fonts/                            # วางไฟล์ฟอนต์ที่มีสิทธิ์ใช้งานไว้ที่นี่ (ไม่รวมใน Git)
+├── assets/fonts/                            # ฟอนต์ Sarabun (SIL OFL 1.1) พร้อมใช้งานทันที (หรือวาง THSarabunNew เพิ่มได้)
 └── .agents/skills/visual-user-manual/       # Antigravity Agent Skill พร้อมใช้งาน
     ├── SKILL.md                             # ขั้นตอนการทำงาน 5 เฟสสำหรับ AI Agent
     ├── references/
@@ -46,32 +46,44 @@
 - **Playwright** (`npm i -D playwright` ในโปรเจกต์เป้าหมาย หรือระบุผ่าน `--playwright-path` / `PLAYWRIGHT_PATH`)
 - **เครื่องมือ PDF ระดับ OS:** `pdftotext` และ `pdftoppm` (`poppler-utils`) + `gs` (`ghostscript`)
 
-วางไฟล์ฟอนต์ `.ttf` ที่ได้รับอนุญาตให้ใช้งานใน `assets/fonts/` ก่อนสร้าง PDF ไฟล์ฟอนต์ถูกแยกออกจาก Git จนกว่าจะระบุและแนบเงื่อนไขการแจกจ่ายที่ถูกต้อง
+ชุดเครื่องมือมาพร้อมฟอนต์ภาษาไทย/อังกฤษ **Sarabun** (`assets/fonts/Sarabun-*.ttf` ภายใต้สัญญาอนุญาต SIL Open Font License 1.1 ใน `assets/fonts/OFL.txt`) ใช้งานได้ทันทีโดยไม่ต้องหาฟอนต์เพิ่ม (และหากต้องการใช้ `TH Sarabun New` สามารถวางไฟล์ `THSarabunNew*.ttf` เพิ่มใน `assets/fonts/` ได้)
 
 ---
 
-## วิธีนำไปใช้กับโปรเจกต์ใหม่
+## วิธีนำไปใช้กับโปรเจกต์ใหม่ (ติดตั้งในคำสั่งเดียว ไม่ผูกกับ Repo)
 
-1. กรอกข้อมูลโปรเจกต์ (เช่น `production_url`, `brand_name`, `logo_png`, บทบาท, ข้อมูล PDPA) ลงใน [manual-config.md](./manual-config.md)
-2. สั่งสร้างโครงสร้าง `manual-spec/` อัตโนมัติจากไฟล์ `.md`:
+เข้าไปในโฟลเดอร์โปรเจกต์เป้าหมายแล้วรันคำสั่งเดียว:
 
 ```bash
-node engine/cli.mjs init --config ./manual-config.md --out ./manual-spec
+npx github:workthanwa-max/manuals install
 ```
 
-3. ปรับ selector ใน `manual-spec/flows.mjs` และเพิ่มหน้าจอ/คำอธิบายใน `manual-spec/content-*.mjs` แล้วรันครบวงจร:
+คำสั่งนี้จะคัดลอกโปรแกรม (`manuals/engine/`), ไฟล์ตั้งค่า (`manuals/manual-config.md`), และ AI Skill (`.agents/skills/visual-user-manual/`) เข้าไปในโปรเจกต์ของคุณแบบ **อิสระ 100% ไม่ผูกกับ Git Repo และไม่เพิ่ม dependency ใน `package.json`** พร้อมเพิ่มคำสั่งลัดให้ใน `package.json` อัตโนมัติ
+
+> ตัวเลือกเสริม: `--dir <path>` (เปลี่ยนโฟลเดอร์ปลายทาง เช่น `--dir ./docs/manual`), `--no-skill`, `--no-scripts`, `--force`
+
+### ขั้นตอนใช้งานหลังติดตั้ง
+
+1. กรอกข้อมูลโปรเจกต์ใน `manuals/manual-config.md` *(ฟอนต์ภาษาไทย `Sarabun` ถูกติดตั้งลง `manuals/assets/fonts/` ให้พร้อมใช้งานทันที)*
+2. สั่งสร้างโครงสร้าง `manuals/manual-spec/` อัตโนมัติ:
+
+```bash
+npm run manual:init
+# หรือหากไม่มี package.json:
+# node manuals/engine/cli.mjs init --config manuals/manual-config.md --out manuals/manual-spec
+```
+
+3. ปรับ selector ใน `manuals/manual-spec/flows.mjs` และเพิ่มหน้าจอ/คำอธิบายใน `manuals/manual-spec/content-*.mjs` แล้วรันครบวงจร:
 
 ```bash
 # รันถ่ายภาพหน้าจอ + ออกรายงาน ui-audit-report.md + สร้าง PDF พร้อมภาพ preview
-node engine/cli.mjs all --spec ./manual-spec/index.mjs --preview
+npm run manual:all
 
 # หรือรันแยกทีละขั้น
-node engine/cli.mjs capture --spec ./manual-spec/index.mjs
-node engine/cli.mjs build   --spec ./manual-spec/index.mjs --preview
-node engine/cli.mjs audit   --manifest ./manual-spec/annotations-manifest.json
+npm run manual:capture
+npm run manual:build
+npm run manual -- audit --manifest ./manuals/manual-spec/annotations-manifest.json
 ```
-
-หากต้องการให้ AI Agent ในโปรเจกต์อื่นเรียกใช้สกิลนี้ได้อัตโนมัติ ให้คัดลอกหรือ symlink โฟลเดอร์ `.agents/skills/visual-user-manual/` ไปไว้ใน `.agents/skills/` ของโปรเจกต์นั้น (หรือ `~/.gemini/config/skills/`)
 
 ค่าบัญชีใน `manual-config.md` เป็นช่องว่างสำหรับตัวอย่าง ให้ใส่เฉพาะบัญชีทดสอบก่อนสร้าง spec ห้ามใส่รหัสผ่านหรือข้อมูลส่วนบุคคลจริงในไฟล์ที่จะ commit
 # manuals

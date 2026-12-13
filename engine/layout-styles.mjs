@@ -13,16 +13,20 @@ export function loadEmbeddedAssets(assetConfig = {}) {
   const fontFiles = assetConfig.fonts || {};
   const fontsDir = assetConfig.fontsDir;
 
-  const resolveFont = (explicitPath, defaultName) => {
+  const resolveFont = (explicitPath, candidateNames) => {
     if (explicitPath) return explicitPath;
-    if (fontsDir) return path.join(fontsDir, defaultName);
+    if (!fontsDir) return null;
+    for (const name of candidateNames) {
+      const full = path.join(fontsDir, name);
+      if (existsSync(full)) return full;
+    }
     return null;
   };
 
-  const regularPath = resolveFont(fontFiles.regular, 'THSarabunNew.ttf');
-  const boldPath = resolveFont(fontFiles.bold, 'THSarabunNew Bold.ttf');
-  const italicPath = resolveFont(fontFiles.italic, 'THSarabunNew Italic.ttf');
-  const boldItalicPath = resolveFont(fontFiles.boldItalic, 'THSarabunNew BoldItalic.ttf');
+  const regularPath = resolveFont(fontFiles.regular, ['THSarabunNew.ttf', 'Sarabun-Regular.ttf']);
+  const boldPath = resolveFont(fontFiles.bold, ['THSarabunNew Bold.ttf', 'Sarabun-Bold.ttf']);
+  const italicPath = resolveFont(fontFiles.italic, ['THSarabunNew Italic.ttf', 'Sarabun-Italic.ttf']);
+  const boldItalicPath = resolveFont(fontFiles.boldItalic, ['THSarabunNew BoldItalic.ttf', 'Sarabun-BoldItalic.ttf']);
 
   const fonts = {
     regular: regularPath && existsSync(regularPath) ? toBase64DataUri(regularPath, 'font/ttf') : null,
@@ -305,27 +309,27 @@ export function buildDocumentCss(fonts, theme, options = {}) {
     }
 
     .chapter-banner {
-      border-left: 5px solid ${theme.primary};
-      background: ${theme.soft};
-      padding: 10px 16px;
-      border-radius: 0 10px 10px 0;
-      margin-bottom: 14px;
+      border-bottom: 2px solid ${theme.primary};
+      padding: 0 0 8px 0;
+      margin-bottom: 16px;
+      break-after: avoid;
+      page-break-after: avoid;
     }
 
     .chapter-kicker {
-      font-size: 14pt;
+      font-size: 13.5pt;
       font-weight: 700;
       color: ${theme.primary};
-      letter-spacing: 0.02em;
-      margin: 0 0 2px 0;
+      letter-spacing: 0.03em;
+      margin: 0 0 3px 0;
     }
 
     h1.chapter-title {
-      font-size: 20pt;
+      font-size: 21pt;
       font-weight: 700;
       color: #0F172A;
       margin: 0;
-      line-height: 1.25;
+      line-height: 1.22;
     }
 
     h2.section-title {
@@ -765,21 +769,24 @@ export function buildCoverHtml(fonts, assets, meta, theme, brand = {}, options =
     border-left: 12px solid ${theme.primary};
   }
   .top-brand {
-    display: flex; align-items: center; justify-content: space-between;
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
     border-bottom: 1.5px solid ${theme.border};
     padding-bottom: 14px;
   }
-  .brand-lockup { display: flex; align-items: center; gap: 14px; }
+  .brand-lockup { display: flex; align-items: center; gap: 14px; flex: 1; min-width: 0; }
   .brand-lockup img {
-    width: 54px; height: 54px; border-radius: 12px;
+    width: 54px; height: 54px; border-radius: 10px; flex-shrink: 0;
     border: 1px solid ${theme.border}; background: #FFFFFF; padding: 6px;
   }
   .brand-name { font-size: 22pt; font-weight: 700; color: ${theme.primary}; line-height: 1.1; }
   .brand-tag { font-size: 15pt; color: #475569; margin-top: 2px; }
   .role-pill {
-    display: inline-block; padding: 5px 16px; border-radius: 999px;
-    background: ${theme.primary}; color: #FFFFFF;
-    font-size: 16pt; font-weight: 700;
+    display: inline-flex; align-items: center; justify-content: center;
+    flex-shrink: 0; white-space: nowrap;
+    padding: 4px 14px; border-radius: 4px;
+    background: #FFFFFF; color: ${theme.primary};
+    border: 1.5px solid ${theme.primary};
+    font-size: 14.5pt; font-weight: 700; line-height: 1.25;
   }
   .hero-block {
     margin: 18mm 0 auto 0;

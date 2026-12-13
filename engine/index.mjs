@@ -14,6 +14,10 @@ export {
 } from './scaffolder.mjs';
 
 export {
+  installIntoProject,
+} from './installer.mjs';
+
+export {
   DEFAULT_VIEWPORT,
   DEFAULT_SAFE_AREA,
   buildAutoUrlReplacements,

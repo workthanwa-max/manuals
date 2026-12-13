@@ -18,8 +18,10 @@ playwright/.cache/
 /.tmp-verify/
 /tmp/
 
-# Font files need their applicable license and attribution before redistribution
+# Unlicensed/custom font files are ignored; bundled Sarabun (SIL OFL 1.1) is tracked
 /assets/fonts/*.ttf
+!/assets/fonts/Sarabun-*.ttf
+!/assets/fonts/OFL.txt
 
 # OS/editor files
 .DS_Store
