@@ -776,7 +776,6 @@ export function buildCoverHtml(fonts, assets, meta, theme, brand = {}, options =
     display: flex; flex-direction: column; justify-content: space-between;
     padding: 22mm 22mm 18mm 22mm;
     background: linear-gradient(165deg, ${theme.soft} 0%, #FFFFFF 48%, ${theme.soft} 100%);
-    border-left: 12px solid ${theme.primary};
   }
   .top-brand {
     display: flex; align-items: center; justify-content: space-between; gap: 16px;
