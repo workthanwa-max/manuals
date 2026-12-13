@@ -19,6 +19,45 @@ Build maintainable, publication-grade user manuals directly from a live web appl
 - **OS PDF Utilities**: `pdftotext` (`poppler-utils`), `pdftoppm` (`poppler-utils`), and `gs` (Ghostscript)
 - **Fonts**: TrueType `.ttf` files (e.g. `TH Sarabun New` Regular, Bold, Italic, BoldItalic) placed in `assets/fonts/`
 
+## Mandatory Hard Rules (Zero Deviation — Fail-Closed)
+
+Every manual build is governed by **strict P0 Hard-Stop Rules**. Both the automated `engine/qa-gate.mjs` (`exit 2` on failure) and the AI executing this skill **MUST** enforce every rule below before delivering any PDF:
+
+1. **NEVER Skip `--preview` or Visual Inspection:**
+   - Every final build **MUST** run with `--preview` and generate `reports/pdf-qa-report.md`.
+   - The AI **MUST** visually inspect the rendered `preview-pages/<manual>/page-*.png` images (at minimum: Cover Page, TOC Page, every Chapter start page, and every Screen card page) before reporting completion. **NEVER** claim a manual is ready without inspecting rendered PNGs.
+2. **Formal Publication Styling Only (Anti-Slop Layout Rules):**
+   - **NEVER** use thick single-side left accent bars (`border-left: >= 4px`) on cover pages or chapter banners.
+   - **NEVER** use rounded pill badges (`border-radius: 999px`) for formal role labels on the cover — use sharp bordered labels (`border-radius: 4px`).
+   - **MUST** start every Level-1 chapter on its own page (`class="chapter-start"` or `buildChapterSectionHtml(...)`). Zero chapter-to-chapter collisions or `0px` touching borders.
+   - **NEVER** allow orphaned headings (`break-after: avoid`), split screen cards (`break-inside: avoid`), or blank pages in the final PDF.
+3. **1-to-1 Annotation & Content Integrity:**
+   - **MUST** match red annotation boxes (`targets`) **1-to-1** with numbered `steps` on every screen block (max **4** boxes per screen, safe-area gated, zero overlap).
+   - **NEVER** ship a PDF containing `localhost` / `127.0.0.1` / `0.0.0.0`, `@@TOC:...@@` markers, `TODO`/`TBD`/`FIXME`, `Lorem ipsum`, `undefined`, `NaN`, or broken images.
+   - **MUST** verify zero PII / real personal phones / real emails / identifiable real human faces / test garbage strings inside captured screenshots (3-Layer PDPA Hygiene).
+4. **Hard-Stop Exit Gate (`exit 2`):**
+   - Both `capture` and `build` run with **Strict QA Gate ON by default**. Any P0 violation (`runtimeErrors`, `overlapViolations`, `overflowX`, `brokenImages`, `COVER_LEFT_ACCENT_BORDER`, `COVER_PILL_BADGE_DISALLOWED`, `COVER_EMOJI_DISALLOWED`, `BODY_EMOJI_DISALLOWED`, `COVER_FORMAL_FONT_NOT_LOADED`, `BODY_FORMAL_FONT_NOT_LOADED`, `FORMAL_MISSING_FRONT_MATTER`, `BANNER_LEFT_ACCENT_BORDER`, `CHAPTER_MISSING_PAGE_BREAK`, `CHAPTER_PAGE_COLLISION`, `SCREEN_BOX_STEP_MISMATCH`, `LOCALHOST_LEAK`, `PDF_BLANK_PAGE`, `TOC_PAGE_DRIFT`) **MUST** block delivery (`exit 2`) and be fixed at root cause before re-building.
+   - **NEVER** pass `--no-strict` to hide a P0 bug in a deliverable build. (`--no-strict` is strictly limited to diagnostic capture runs when logging pre-existing app bugs for the user.)
+5. **Sync Latest Engine Before Building:**
+   - If the target project already has an older copy of `engine/`, **MUST** sync the latest engine with `install --force` before building so layout and QA gate fixes are active.
+
+## Formal Publication Export Discipline (มาตรฐานการส่งออกเอกสารระดับทางการ)
+
+Every deliverable PDF must meet **enterprise / government / ISO-ready publication standards**:
+
+1. **Formal Language & Zero Emojis:**
+   - Write in clear, polite, formal Thai or English throughout the entire document. **NEVER** use emojis, chat slang, casual exclamations, or developer jargon (`API`, `endpoint`, `JWT`, `payload`, `schema`, `null`, `404`) in end-user manuals (unless explicitly explained in Chapter 2 Glossary for admin roles).
+   - Every UI button, tab, menu, or field name referenced in instructions **MUST** match the exact on-screen label character-for-character (formatted in **bold** or quotes, e.g., กดปุ่ม **"บันทึกข้อมูล"**).
+2. **ISO-Ready Document Control & Traceability:**
+   - Every manual **MUST** include complete Front Matter (`#doc-control`, Revision History, PDPA Notice, Preface & Visual Legend, Two-Pass `#toc`) plus all 6 standard parts.
+   - **MUST** populate real `docCode`, `versionCode`, `publishedDate`, `targetAudience`, `productionUrl`, and official support contact details — **NEVER** ship demo placeholders (`demo.example.com`, `example.com`, `MAN-DEMO-01`) in a deliverable PDF.
+3. **Print-Ready Formal Typography & Binding Margins:**
+   - **MUST** embed a licensed formal font (`TH Sarabun New` or bundled OFL `Sarabun`) across all 4 weights (Regular, Bold, Italic, BoldItalic) and pass the `FORMAL_FONT_NOT_LOADED` check — never fall back to system fonts.
+   - Maintain A4 print-binding margins (`left: 22mm`, `right: 18mm`, `top: 22mm`, `bottom: 21mm`), full-bleed Cover Page with zero header/footer, and consistent Running Header + Running Footer (`หน้า X / Y`) on every body page.
+4. **Zero Visual Defects (Print-House Proofing):**
+   - Every screenshot must be crisp, high-resolution, free of overlapping callouts, free of horizontal overflow, and aligned 1-to-1 with its numbered steps.
+   - Before handing off any final PDF, the AI **MUST** open and proofread the rendered `preview-pages/<manual>/page-*.png` pages as a formal print proof (Cover, Document Control, TOC, every Chapter start, and Screen blocks) and confirm both `reports/ui-audit-report.md` and `reports/pdf-qa-report.md` are **PASS**.
+
 ## Core Principles (Always Enforce)
 
 1. **Consultative Mode First:** Users who rarely author formal documentation need clear explanations. Before building, present the proposed role split, 6-part document blueprint, typography hierarchy, annotation style, and PDPA hygiene plan in plain language.
@@ -80,12 +119,16 @@ Coordinate with any installed testing or security skills in the target workspace
    node engine/cli.mjs build --spec ./manual-spec/index.mjs --preview
    ```
 
-### Phase 5: Dual Visual QA (AI + Human Review Gate)
-1. **AI Verification:** Inspect rendered `preview-pages/<manual>/page-*.png`:
-   - Cover page balance and metadata.
-   - Exact TOC page numbers matching real body pages.
-   - Zero split screen blocks, zero orphaned headings, readable red numbered callouts, no badge collisions.
-2. **Human Verification:** Present the generated PDFs alongside `reports/ui-audit-report.md` (with its Dual-Verification Checklist) so the user can review UI findings, verify domain accuracy, and sign off.
+### Phase 5: Mandatory Hard-Stop QA & Dual Visual Review Gate (No Bypass)
+1. **Automated Hard-Stop Gate (`exit 2` on P0):**
+   - Confirm `reports/ui-audit-report.md` has **0 P0 failures** (`overflowX` = 0, `brokenImages` = 0, `runtimeErrors` = 0, `overlapViolations` = 0).
+   - Confirm `reports/pdf-qa-report.md` reports **`Overall Gate Status: PASS`** (0 P0 violations across Cover DOM, Body DOM, and Final Merged PDF).
+2. **Mandatory AI Visual Inspection:** Open and inspect rendered `preview-pages/<manual>/page-*.png`:
+   - Cover page: clean full-bleed layout, no thick left accent border, balanced metadata, crisp logo & role label.
+   - TOC page: exact page numbers matching real body pages, no text wrapping or overflow.
+   - Every chapter start: clean new page with bottom rule, zero collision with previous chapter cards/tables.
+   - Every screen block: zero split cards, zero orphaned headings, readable red numbered callouts matching steps 1-to-1, zero badge collisions, zero PII or `localhost` leaks.
+3. **Human Verification & Sign-Off:** Present the generated PDFs alongside `reports/ui-audit-report.md` and `reports/pdf-qa-report.md` (with its Dual-Verification Checklist) so the user can review findings, verify domain accuracy, and sign off. **NEVER** declare final approval before both automated P0 gate and visual inspection pass.
 
 ## Reusing in Another Project
 

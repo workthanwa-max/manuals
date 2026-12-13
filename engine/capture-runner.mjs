@@ -2,6 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { writeAuditReport } from './audit-report.mjs';
 import { loadPlaywright } from './playwright-loader.mjs';
+import { QA_EXIT_CODE, auditCaptureManifest } from './qa-gate.mjs';
 
 export const DEFAULT_VIEWPORT = { width: 390, height: 844 };
 export const DEFAULT_SAFE_AREA = { top: 64, bottom: 766 };
@@ -432,15 +433,31 @@ export async function runCapture(spec, options = {}) {
     console.log(`Audit report saved: ${auditReportPath}`);
   }
 
+  const captureQaIssues = auditCaptureManifest(manifest, overlapViolations);
+  const p0CaptureIssues = captureQaIssues.filter((i) => i.severity === 'P0');
+  const strictQaGate = options.strict !== false && captureSpec.strictQaGate !== false;
+
   console.log(
-    `Done capturing! Runtime errors: ${manifest.runtimeErrors.length} | Overlap violations: ${overlapViolations.length}`
+    `Done capturing! Runtime errors: ${manifest.runtimeErrors.length} | Overlap violations: ${overlapViolations.length} | P0 QA issues: ${p0CaptureIssues.length}`
   );
 
-  if (strictOverlapGate && overlapViolations.length > 0) {
+  if (strictOverlapGate && overlapViolations.length > 0 && !strictQaGate) {
     const err = new Error(`Overlap gate failed with ${overlapViolations.length} violation(s).`);
+    err.exitCode = QA_EXIT_CODE;
     err.overlapViolations = overlapViolations;
     throw err;
   }
 
-  return { manifest, overlapViolations, manifestPath, auditReportPath };
+  if (strictQaGate && p0CaptureIssues.length > 0) {
+    const summary = p0CaptureIssues.map((i) => `  - [${i.code}]: ${i.detail}`).join('\n');
+    const err = new Error(
+      `Capture Hard-Stop QA Gate FAILED with ${p0CaptureIssues.length} P0 violation(s):\n${summary}`
+    );
+    err.exitCode = QA_EXIT_CODE;
+    err.overlapViolations = overlapViolations;
+    err.qaIssues = p0CaptureIssues;
+    throw err;
+  }
+
+  return { manifest, overlapViolations, captureQaIssues, manifestPath, auditReportPath };
 }

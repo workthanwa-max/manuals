@@ -44,11 +44,11 @@ function printUsage() {
   console.log(`Usage:
   node engine/cli.mjs install [--dir ./manuals] [--no-skill] [--no-scripts] [--force]
   node engine/cli.mjs init    --config <manual-config.md> [--out ./manual-spec] [--force]
-  node engine/cli.mjs capture --spec <path> [--only <flowKey>] [--out-dir <dir>] [--base-url <url>] [--audit-report <path>] [--playwright-path <path>]
-  node engine/cli.mjs build   --spec <path> [--only <manualName>] [--out-dir <dir>] [--captures-root <dir>] [--manifest <path>] [--preview] [--preview-dir <dir>] [--dpi 150] [--playwright-path <path>]
+  node engine/cli.mjs capture --spec <path> [--only <flowKey>] [--out-dir <dir>] [--base-url <url>] [--audit-report <path>] [--no-strict] [--playwright-path <path>]
+  node engine/cli.mjs build   --spec <path> [--only <manualName>] [--out-dir <dir>] [--captures-root <dir>] [--manifest <path>] [--qa-report <path>] [--no-strict] [--preview] [--preview-dir <dir>] [--dpi 150] [--playwright-path <path>]
   node engine/cli.mjs audit   --manifest <path> [--out <path>]
   node engine/cli.mjs preview --pdf <path> --out <dir> [--dpi 150]
-  node engine/cli.mjs all     --spec <path> [--only <name>] [--out-dir <dir>] [--audit-report <path>] [--preview] [--preview-dir <dir>] [--dpi 150] [--playwright-path <path>]`);
+  node engine/cli.mjs all     --spec <path> [--only <name>] [--out-dir <dir>] [--audit-report <path>] [--qa-report <path>] [--no-strict] [--preview] [--preview-dir <dir>] [--dpi 150] [--playwright-path <path>]`);
 }
 
 async function main() {
@@ -147,6 +147,8 @@ async function main() {
     capturesRoot: flags['captures-root'] ? path.resolve(flags['captures-root']) : undefined,
     manifestPath: flags.manifest ? path.resolve(flags.manifest) : undefined,
     auditReportPath: flags['audit-report'] ? path.resolve(flags['audit-report']) : undefined,
+    qaReportPath: flags['qa-report'] ? path.resolve(flags['qa-report']) : undefined,
+    strict: !flags['no-strict'],
     baseUrl: flags['base-url'],
     playwrightPath: flags['playwright-path'],
     specPath: resolved,
@@ -179,9 +181,9 @@ async function main() {
 }
 
 main().catch((err) => {
-  if (err?.overlapViolations) {
+  if (err?.overlapViolations && !err?.qaIssues) {
     console.error('Overlap violations:', JSON.stringify(err.overlapViolations, null, 2));
   }
   console.error(err?.message || err);
-  process.exit(1);
+  process.exit(typeof err?.exitCode === 'number' ? err.exitCode : 1);
 });

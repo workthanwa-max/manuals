@@ -9,6 +9,13 @@ import {
   fontFaceCss,
   loadEmbeddedAssets,
 } from './layout-styles.mjs';
+import {
+  QA_EXIT_CODE,
+  auditBodyDom,
+  auditCoverDom,
+  auditFinalPdf,
+  writePdfQaReport,
+} from './qa-gate.mjs';
 import { loadPlaywright } from './playwright-loader.mjs';
 
 function wrapBodyHtml(bodyInner, fonts, theme, title, options = {}) {
@@ -123,6 +130,7 @@ export async function generateManualPdf(
     fontFamily = 'TH Sarabun New',
     lang = 'th',
     layout = 'auto',
+    qaOptions = {},
   }
 ) {
   await mkdir(outDir, { recursive: true });
@@ -148,6 +156,7 @@ export async function generateManualPdf(
       waitUntil: 'load',
     });
     await coverPage.evaluate(() => document.fonts.ready);
+    const coverIssues = await auditCoverDom(coverPage, qaOptions);
     await coverPage.pdf({ path: coverPdf, format: 'A4', printBackground: true, displayHeaderFooter: false });
     await coverPage.close();
 
@@ -242,6 +251,7 @@ export async function generateManualPdf(
     );
     await p2.setContent(htmlPass2, { waitUntil: 'load' });
     await p2.evaluate(() => document.fonts.ready);
+    const bodyAudit = await auditBodyDom(p2, tocTemplate, qaOptions);
     await p2.pdf({ path: finalBodyPdf, ...bodyPdfOpts });
     await p2.close();
 
@@ -256,8 +266,12 @@ export async function generateManualPdf(
       finalBodyPdf,
     ]);
 
-    console.log(`Generated PDF: ${outPdf}`);
-    return { name, outPdf, tocWithPages };
+    const pdfAudit = auditFinalPdf(outPdf, tocWithPages, qaOptions);
+    const qaIssues = [...coverIssues, ...bodyAudit.issues, ...pdfAudit.issues];
+    const qaStats = { ...bodyAudit.stats, ...pdfAudit.stats };
+    const p0Count = qaIssues.filter((i) => i.severity === 'P0').length;
+    console.log(`Generated PDF: ${outPdf} (pages: ${qaStats.totalPages}, P0 QA issues: ${p0Count})`);
+    return { name, outPdf, tocWithPages, qa: { issues: qaIssues, stats: qaStats } };
   } finally {
     await rm(tempDir, { recursive: true, force: true });
   }
@@ -300,10 +314,21 @@ export async function buildManuals(spec, options = {}) {
     specPath: options.specPath || spec.specPath,
   });
 
+  const strictQa = options.strict !== false && spec.strictQa !== false;
+  const qaOptions = {
+    allowLocalhost: Boolean(options.allowLocalhost ?? spec.qa?.allowLocalhost),
+    allowEmoji: Boolean(options.allowEmoji ?? spec.qa?.allowEmoji),
+    forbidExampleDomain: Boolean(options.forbidExampleDomain ?? spec.qa?.forbidExampleDomain),
+    requireFormalStructure: (options.requireFormalStructure ?? spec.qa?.requireFormalStructure) !== false,
+    maxBoxes: options.maxBoxes ?? spec.qa?.maxBoxes ?? 4,
+    requireStepBoxParity: (options.requireStepBoxParity ?? spec.qa?.requireStepBoxParity) !== false,
+  };
+
   const results = [];
   const browser = await chromium.launch({ headless: true });
   try {
     for (const m of selectedManuals) {
+      const manualFontFamily = m.fontFamily || spec.fontFamily || 'TH Sarabun New';
       const res = await generateManualPdf(browser, {
         name: m.name,
         meta: m.meta,
@@ -318,9 +343,10 @@ export async function buildManuals(spec, options = {}) {
         assets,
         manifestMap,
         labels: m.labels || spec.labels || {},
-        fontFamily: m.fontFamily || spec.fontFamily || 'TH Sarabun New',
+        fontFamily: manualFontFamily,
         lang: m.lang || spec.lang || 'th',
         layout: m.layout || spec.layout || 'auto',
+        qaOptions: { ...qaOptions, fontFamily: manualFontFamily, ...(m.qa || {}) },
       });
 
       if (options.preview) {
@@ -334,6 +360,29 @@ export async function buildManuals(spec, options = {}) {
     }
   } finally {
     await browser.close();
+  }
+
+  if (options.writeQaReport !== false) {
+    const qaReportPath =
+      options.qaReportPath || path.join(outDir, 'reports', 'pdf-qa-report.md');
+    await writePdfQaReport(results, qaReportPath);
+    console.log(`PDF QA gate report saved: ${qaReportPath}`);
+  }
+
+  const p0Issues = results.flatMap((r) =>
+    (r.qa?.issues || [])
+      .filter((i) => i.severity === 'P0')
+      .map((i) => ({ manual: r.name, ...i }))
+  );
+
+  if (strictQa && p0Issues.length > 0) {
+    const summary = p0Issues.map((i) => `  - [${i.code}] (${i.manual}): ${i.detail}`).join('\n');
+    const err = new Error(
+      `PDF Hard-Stop QA Gate FAILED with ${p0Issues.length} P0 violation(s):\n${summary}`
+    );
+    err.exitCode = QA_EXIT_CODE;
+    err.qaIssues = p0Issues;
+    throw err;
   }
 
   return results;

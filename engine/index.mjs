@@ -59,3 +59,13 @@ export {
   generateManualPdf,
   buildManuals,
 } from './pdf-builder.mjs';
+
+export {
+  QA_EXIT_CODE,
+  auditCoverDom,
+  auditBodyDom,
+  auditFinalPdf,
+  auditCaptureManifest,
+  generatePdfQaReport,
+  writePdfQaReport,
+} from './qa-gate.mjs';
