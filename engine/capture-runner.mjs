@@ -1,199 +1,30 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { writeAuditReport } from './audit-report.mjs';
+import { createMockToolkit } from './mock-fixtures.mjs';
+import {
+  DEFAULT_DYNAMIC_MARGIN,
+  DEFAULT_SAFE_AREA,
+  DEFAULT_VIEWPORT,
+  applyDomHygiene,
+  auditPageUi,
+  buildAutoUrlReplacements,
+  detectEffectiveSafeArea,
+  resolveBox,
+} from './page-dom-utils.mjs';
 import { loadPlaywright } from './playwright-loader.mjs';
 import { QA_EXIT_CODE, auditCaptureManifest } from './qa-gate.mjs';
 
-export const DEFAULT_VIEWPORT = { width: 390, height: 844 };
-export const DEFAULT_SAFE_AREA = { top: 64, bottom: 766 };
-
-/**
- * Builds automatic DOM text replacement pairs to map local capture URLs
- * (e.g., localhost / 127.0.0.1) to the target production URL and host.
- */
-export function buildAutoUrlReplacements(captureBaseUrl, productionUrl) {
-  if (!captureBaseUrl || !productionUrl) return [];
-  const cap = String(captureBaseUrl).replace(/\/$/, '');
-  const prod = String(productionUrl).replace(/\/$/, '');
-  if (!cap || !prod || cap === prod) return [];
-
-  const pairs = [];
-  const seen = new Set();
-  const addPair = (from, to) => {
-    if (!from || !to || from === to || seen.has(from)) return;
-    seen.add(from);
-    pairs.push([from, to]);
-  };
-
-  try {
-    const capUrl = new URL(cap);
-    const prodUrl = new URL(prod);
-    addPair(cap, prod);
-
-    if (capUrl.hostname === 'localhost') {
-      const sibling = `${capUrl.protocol}//127.0.0.1${capUrl.port ? `:${capUrl.port}` : ''}`;
-      addPair(sibling, prod);
-      addPair(capUrl.host, prodUrl.host);
-      addPair(`127.0.0.1${capUrl.port ? `:${capUrl.port}` : ''}`, prodUrl.host);
-    } else if (capUrl.hostname === '127.0.0.1') {
-      const sibling = `${capUrl.protocol}//localhost${capUrl.port ? `:${capUrl.port}` : ''}`;
-      addPair(sibling, prod);
-      addPair(capUrl.host, prodUrl.host);
-      addPair(`localhost${capUrl.port ? `:${capUrl.port}` : ''}`, prodUrl.host);
-    } else {
-      addPair(capUrl.host, prodUrl.host);
-    }
-  } catch {
-    addPair(cap, prod);
-  }
-
-  return pairs;
-}
-
-/**
- * Scrubs sensitive or local-only strings from rendered DOM text and form inputs
- * immediately before capturing a screenshot.
- */
-export async function applyDomHygiene(page, replacements = [], customHygieneFn) {
-  if (Array.isArray(replacements) && replacements.length > 0) {
-    await page.evaluate((pairs) => {
-      const scrub = (str) => {
-        let out = str;
-        for (const [from, to] of pairs) {
-          if (from && out.includes(from)) out = out.split(from).join(to);
-        }
-        return out;
-      };
-      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-      const nodes = [];
-      let n;
-      while ((n = walker.nextNode())) nodes.push(n);
-      for (const node of nodes) {
-        const next = scrub(node.nodeValue || '');
-        if (next !== node.nodeValue) node.nodeValue = next;
-      }
-      for (const el of document.querySelectorAll('input, textarea')) {
-        if (el.value) {
-          const next = scrub(el.value);
-          if (next !== el.value) el.value = next;
-        }
-      }
-    }, replacements);
-  }
-
-  if (typeof customHygieneFn === 'function') {
-    await customHygieneFn(page);
-  }
-}
-
-/**
- * Audits the currently loaded page for horizontal overflow, broken images,
- * clipped interactive/heading elements, and wrapped bottom-navigation labels.
- */
-export async function auditPageUi(page, screenKey, auditConfig = {}) {
-  const config = {
-    bottomNavSelector: auditConfig.bottomNavSelector || 'nav[data-bottom-nav]',
-    maxBottomNavLabelHeight: auditConfig.maxBottomNavLabelHeight ?? 24,
-    clippedSelectors: auditConfig.clippedSelectors || 'button, a, input, select, h1, h2, h3',
-  };
-
-  return page.evaluate(
-    ({ key, cfg }) => {
-      const vw = window.innerWidth;
-      const overflowX = document.documentElement.scrollWidth > vw + 1;
-
-      const brokenImages = [];
-      for (const img of document.querySelectorAll('img')) {
-        const r = img.getBoundingClientRect();
-        if (r.width > 0 && r.height > 0 && (!img.complete || img.naturalWidth === 0)) {
-          brokenImages.push({ src: img.getAttribute('src'), alt: img.getAttribute('alt') });
-        }
-      }
-
-      const clippedElements = [];
-      for (const el of document.querySelectorAll(cfg.clippedSelectors)) {
-        const style = window.getComputedStyle(el);
-        if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') continue;
-        if (el.closest('.sr-only') || el.classList.contains('sr-only')) continue;
-        const r = el.getBoundingClientRect();
-        if (r.width === 0 || r.height === 0) continue;
-        if (r.right > vw + 2 || r.left < -2) {
-          clippedElements.push({
-            tag: el.tagName,
-            text: (el.textContent || '').trim().slice(0, 40),
-            left: Math.round(r.left),
-            right: Math.round(r.right),
-          });
-        }
-      }
-
-      const bottomNavWrapped = [];
-      const bottomNav = cfg.bottomNavSelector ? document.querySelector(cfg.bottomNavSelector) : null;
-      if (bottomNav) {
-        for (const link of bottomNav.querySelectorAll('a')) {
-          const span = link.querySelector('span');
-          if (span) {
-            const sr = span.getBoundingClientRect();
-            if (sr.height > cfg.maxBottomNavLabelHeight) {
-              bottomNavWrapped.push({ text: span.textContent?.trim(), height: Math.round(sr.height) });
-            }
-          }
-        }
-      }
-
-      return {
-        screenKey: key,
-        path: window.location.pathname,
-        overflowX,
-        scrollWidth: document.documentElement.scrollWidth,
-        innerWidth: vw,
-        brokenImages,
-        clippedElements: clippedElements.slice(0, 5),
-        bottomNavWrapped,
-      };
-    },
-    { key: screenKey, cfg: config }
-  );
-}
-
-/**
- * Resolves the first visible bounding box matching `locator` clipped to safe bounds.
- */
-export async function resolveBox(locator, viewport = DEFAULT_VIEWPORT, safeArea = DEFAULT_SAFE_AREA, options = {}) {
-  const { allowBottomNav = false, allowTopHeader = false } = options;
-  try {
-    const cnt = await locator.count();
-    if (cnt === 0) return null;
-    const minY = allowTopHeader ? 2 : safeArea.top;
-    const maxY = allowBottomNav ? viewport.height - 2 : safeArea.bottom;
-
-    for (let idx = 0; idx < Math.min(cnt, 25); idx++) {
-      const candidate = locator.nth(idx);
-      if (!(await candidate.isVisible().catch(() => false))) continue;
-      const box = await candidate.boundingBox();
-      if (!box || box.width < 16 || box.height < 16) continue;
-      if (box.x < -2 || box.x >= viewport.width) continue;
-
-      const top = Math.max(minY, Math.round(box.y));
-      const rawBottom = Math.round(box.y + box.height);
-      const bottom = Math.min(maxY, rawBottom);
-
-      if (top >= maxY - 14 || bottom - top < 14) continue;
-
-      return {
-        x: Math.max(2, Math.round(box.x)),
-        y: top,
-        width: Math.min(viewport.width - 4, Math.round(box.width)),
-        height: bottom - top,
-        allowBottomNav: Boolean(allowBottomNav),
-        allowTopHeader: Boolean(allowTopHeader),
-      };
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
+export {
+  DEFAULT_VIEWPORT,
+  DEFAULT_SAFE_AREA,
+  DEFAULT_DYNAMIC_MARGIN,
+  buildAutoUrlReplacements,
+  applyDomHygiene,
+  auditPageUi,
+  detectEffectiveSafeArea,
+  resolveBox,
+};
 
 /**
  * Creates a screen capture helper bound to a flow and Playwright page.
@@ -206,6 +37,7 @@ export function createScreenCapturer({
   capturesDir,
   viewport,
   safeArea,
+  dynamicSafeArea = true,
   hygieneReplacements,
   hygieneFn,
   auditConfig,
@@ -215,7 +47,10 @@ export function createScreenCapturer({
     const {
       waitForText,
       beforeCapture,
-      scrollY = 0,
+      scrollY,
+      scrollToSelector,
+      scrollMarginTop = 'auto',
+      scrollBlock = 'start',
       fullPage = false,
       waitUntil = 'networkidle',
       settleMs = 450,
@@ -238,12 +73,34 @@ export function createScreenCapturer({
       await page.waitForTimeout(afterBeforeCaptureMs);
     }
 
-    if (scrollY > 0) {
-      await page.evaluate((y) => window.scrollTo(0, y), scrollY);
+    const useDynamicSafeArea = options.dynamicSafeArea ?? dynamicSafeArea;
+
+    if (scrollToSelector) {
+      let resolvedMarginTop = typeof scrollMarginTop === 'number' ? scrollMarginTop : 16;
+      if (scrollMarginTop === 'auto') {
+        const preSafe = await detectEffectiveSafeArea(page, viewport, safeArea, { dynamic: useDynamicSafeArea });
+        resolvedMarginTop = preSafe.hasTopBar ? preSafe.top + 12 : 16;
+      }
+      const scrollLoc =
+        typeof scrollToSelector === 'function'
+          ? scrollToSelector(page)
+          : page.locator(scrollToSelector).first();
+      await scrollLoc.waitFor({ state: 'attached', timeout: 5000 }).catch(() => {});
+      await scrollLoc
+        .evaluate(
+          (el, { marginTop, block }) => {
+            const prev = el.style.scrollMarginTop;
+            el.style.scrollMarginTop = `${marginTop}px`;
+            el.scrollIntoView({ block, behavior: 'instant' });
+            el.style.scrollMarginTop = prev;
+          },
+          { marginTop: resolvedMarginTop, block: scrollBlock }
+        )
+        .catch(() => {});
       await page.waitForTimeout(250);
-    } else {
-      await page.evaluate(() => window.scrollTo(0, 0));
-      await page.waitForTimeout(150);
+    } else if (typeof scrollY === 'number') {
+      await page.evaluate((y) => window.scrollTo({ top: y, left: 0, behavior: 'instant' }), scrollY);
+      await page.waitForTimeout(250);
     }
 
     await applyDomHygiene(
@@ -253,11 +110,15 @@ export function createScreenCapturer({
     );
     await page.waitForTimeout(100);
 
+    const effectiveSafeArea = options.safeArea
+      ? { ...safeArea, ...options.safeArea, mode: 'explicit' }
+      : await detectEffectiveSafeArea(page, viewport, safeArea, { dynamic: useDynamicSafeArea });
+
     const audit = await auditPageUi(page, `${flowKey}/${filename}`, auditConfig);
     const boxes = [];
     for (const t of targets) {
       const loc = typeof t.locate === 'function' ? t.locate(page) : page.locator(t.selector);
-      const box = await resolveBox(loc, viewport, safeArea, {
+      const box = await resolveBox(loc, viewport, effectiveSafeArea, {
         allowBottomNav: Boolean(t.allowBottomNav),
         allowTopHeader: Boolean(t.allowTopHeader),
       });
@@ -274,11 +135,14 @@ export function createScreenCapturer({
     await page.screenshot({ path: outPath, fullPage });
 
     const relFile = path.relative(outDir, outPath).replace(/\\/g, '/');
-    console.log(`Captured ${flowKey}/${filename}.png -> overflowX=${audit.overflowX}, boxes=${boxes.length}/${targets.length}`);
+    console.log(
+      `Captured ${flowKey}/${filename}.png -> overflowX=${audit.overflowX}, boxes=${boxes.length}/${targets.length}, safeArea=[${effectiveSafeArea.top}..${effectiveSafeArea.bottom}] (${effectiveSafeArea.mode})`
+    );
 
     const entry = {
       file: relFile,
       path: page.url().startsWith(baseUrl) ? page.url().slice(baseUrl.length) || '/' : page.url(),
+      safeArea: effectiveSafeArea,
       audit,
       boxes,
     };
@@ -321,6 +185,7 @@ export async function runCapture(spec, options = {}) {
   const deviceScaleFactor = captureSpec.deviceScaleFactor ?? 2;
   const reducedMotion = captureSpec.reducedMotion ?? 'reduce';
   const strictOverlapGate = captureSpec.strictOverlapGate !== false;
+  const defaultDynamicSafeArea = captureSpec.dynamicSafeArea !== false;
 
   const autoUrlPairs = captureSpec.autoUrlHygiene === false
     ? []
@@ -336,14 +201,25 @@ export async function runCapture(spec, options = {}) {
     capturedAt: new Date().toISOString(),
     viewport,
     safeArea,
+    dynamicSafeArea: defaultDynamicSafeArea,
     runtimeErrors: [],
   };
   for (const flow of selectedFlows) {
     manifest[flow.key] = [];
   }
 
-  const browser = await chromium.launch({ headless: true });
+  const captureState = {};
+  let captureRunFailed = false;
+  let browser = null;
   try {
+    if (typeof captureSpec.setup === 'function') {
+      const setupOut = await captureSpec.setup({ spec, baseUrl, state: captureState });
+      if (setupOut && typeof setupOut === 'object') {
+        Object.assign(captureState, setupOut);
+      }
+    }
+
+    browser = await chromium.launch({ headless: true });
     for (const flow of selectedFlows) {
       const flowViewport = flow.viewport ? { ...viewport, ...flow.viewport } : viewport;
       const flowSafeArea = flow.safeArea
@@ -351,6 +227,8 @@ export async function runCapture(spec, options = {}) {
         : flow.viewport
           ? { top: safeArea.top, bottom: flowViewport.height - 48 }
           : safeArea;
+      const flowDynamicSafeArea = flow.dynamicSafeArea ?? defaultDynamicSafeArea;
+
       const ctx = await browser.newContext({
         viewport: flowViewport,
         deviceScaleFactor,
@@ -367,6 +245,7 @@ export async function runCapture(spec, options = {}) {
         }
       });
 
+      const mockToolkit = createMockToolkit(ctx);
       const capture = createScreenCapturer({
         page,
         flowKey: flow.key,
@@ -375,6 +254,7 @@ export async function runCapture(spec, options = {}) {
         capturesDir,
         viewport: flowViewport,
         safeArea: flowSafeArea,
+        dynamicSafeArea: flowDynamicSafeArea,
         hygieneReplacements: combinedHygieneReplacements,
         hygieneFn: captureSpec.hygieneFn,
         auditConfig: captureSpec.audit || {},
@@ -382,22 +262,62 @@ export async function runCapture(spec, options = {}) {
       });
 
       const flowState = {};
+      let flowFailed = false;
+      let cleanupState = flowState;
+      const hookCtx = {
+        page,
+        context: ctx,
+        baseUrl,
+        spec,
+        state: flowState,
+        captureState,
+        ...mockToolkit,
+      };
       try {
-        const result = await flow.run({ page, context: ctx, baseUrl, capture, spec, state: flowState });
-        if (typeof flow.cleanup === 'function') {
-          await flow.cleanup(result ?? flowState);
+        if (flow.mocks) {
+          const mockList = typeof flow.mocks === 'function' ? await flow.mocks(hookCtx) : flow.mocks;
+          await mockToolkit.applyMocks(mockList);
+        }
+        if (typeof flow.setup === 'function') {
+          const setupResult = await flow.setup(hookCtx);
+          if (setupResult && typeof setupResult === 'object') {
+            Object.assign(flowState, setupResult);
+          }
+        }
+        const result = await flow.run({ ...hookCtx, capture });
+        if (result !== undefined) {
+          cleanupState = result;
         }
       } catch (err) {
-        if (typeof flow.cleanup === 'function') {
-          await flow.cleanup(flowState).catch(() => {});
-        }
+        flowFailed = true;
         throw err;
       } finally {
+        if (typeof flow.cleanup === 'function') {
+          try {
+            await flow.cleanup(cleanupState, { ...hookCtx, state: cleanupState });
+          } catch (cleanupErr) {
+            if (!flowFailed) throw cleanupErr;
+            console.warn(`  [WARN] Flow cleanup failed for "${flow.key}": ${cleanupErr?.message || cleanupErr}`);
+          }
+        }
         await ctx.close();
       }
     }
+  } catch (err) {
+    captureRunFailed = true;
+    throw err;
   } finally {
-    await browser.close();
+    if (browser) {
+      await browser.close();
+    }
+    if (typeof captureSpec.cleanup === 'function') {
+      try {
+        await captureSpec.cleanup(captureState, { spec, baseUrl, state: captureState });
+      } catch (cleanupErr) {
+        if (!captureRunFailed) throw cleanupErr;
+        console.warn(`  [WARN] Spec capture cleanup failed: ${cleanupErr?.message || cleanupErr}`);
+      }
+    }
   }
 
   const overlapViolations = [];
@@ -409,12 +329,13 @@ export async function runCapture(spec, options = {}) {
         ? { top: safeArea.top, bottom: flowViewport.height - 48 }
         : safeArea;
     for (const item of manifest[flow.key]) {
+      const itemSafeArea = item.safeArea || flowSafeArea;
       for (const b of item.boxes) {
         if (
-          (!b.allowTopHeader && b.y < flowSafeArea.top) ||
-          (!b.allowBottomNav && b.y + b.height > flowSafeArea.bottom + 2)
+          (!b.allowTopHeader && b.y < itemSafeArea.top) ||
+          (!b.allowBottomNav && b.y + b.height > itemSafeArea.bottom + 2)
         ) {
-          overlapViolations.push({ flow: flow.key, file: item.file, box: b });
+          overlapViolations.push({ flow: flow.key, file: item.file, box: b, safeArea: itemSafeArea });
         }
       }
     }

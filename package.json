@@ -11,6 +11,9 @@
     "manual": "./engine/cli.mjs",
     "visual-user-manual": "./engine/cli.mjs"
   },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  },
   "files": [
     "engine/",
     "assets/fonts/Sarabun-*.ttf",

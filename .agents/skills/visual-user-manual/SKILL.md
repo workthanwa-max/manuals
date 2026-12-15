@@ -75,7 +75,9 @@ Every deliverable PDF must meet **enterprise / government / ISO-ready publicatio
    2. *Automatic Dual-URL & DOM Scrubbing:* Map `capture.baseUrl` (e.g. `http://localhost:5173`) to `brand.productionUrl` automatically (`autoUrlHygiene: true`) and scrub remaining PII in DOM text/inputs immediately before screenshot capture.
    3. *Document-Level PDPA Notice:* Include an explicit PDPA notice in Front Matter stating that screenshots use sanitized sample data.
 5. **Annotation & Layout Discipline:**
-   - Use DOM-derived red rounded rectangles + numbered circular badges (max 4 per screen, safe-area gated, anti-collision). Never hand-draw freehand circles/arrows.
+   - Use DOM-derived red rounded rectangles + numbered circular badges (max 4 per screen, dynamic fixed/sticky safe-area detection, smart per-side padding, 4-corner badge-and-box anti-collision). Never hand-draw freehand circles/arrows.
+   - Keep `showAnnotationLegend: false` and red `#DC2626` `.step-badge` circles by default so chapter openings stay compact, and watch for `P1: PDF_SPARSE_PAGE` warnings (< 25% printable A4 height) in `reports/pdf-qa-report.md`.
+   - Use `scrollToSelector` (with `scrollMarginTop: 'auto'`) instead of brittle pixel guesses, and use `flow.setup` / `flow.mocks` (`mockApi`, `mockImage`, `relativeIso`) to simulate demo catalog data safely without mutating the local database.
    - Support both Mobile Portrait (`390×844`, side-by-side) and Desktop Web (`1280×800`, stacked browser frame).
    - Prevent split screen blocks, orphaned headings, and clipped tables (`break-inside: avoid` / `break-after: avoid`).
 

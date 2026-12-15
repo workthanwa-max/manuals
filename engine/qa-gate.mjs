@@ -1,8 +1,20 @@
 import { execFileSync } from 'node:child_process';
-import { mkdir, writeFile } from 'node:fs/promises';
-import path from 'node:path';
+import {
+  DEFAULT_SPARSE_PAGE_THRESHOLD,
+  computePgmContentRatio,
+  generatePdfQaReport,
+  measurePageContentRatios,
+  writePdfQaReport,
+} from './qa-density.mjs';
 
 export const QA_EXIT_CODE = 2;
+export {
+  DEFAULT_SPARSE_PAGE_THRESHOLD,
+  computePgmContentRatio,
+  measurePageContentRatios,
+  generatePdfQaReport,
+  writePdfQaReport,
+};
 
 const LOCALHOST_RE = /\b(?:https?:\/\/)?(?:localhost|127\.0\.0\.1|0\.0\.0\.0)(?::\d+)?\b/i;
 const EMOJI_RE = /\p{Extended_Pictographic}/u;
@@ -334,7 +346,7 @@ export function auditFinalPdf(pdfPath, tocWithPages = [], options = {}) {
         detail: `Final PDF page ${pageNum} is completely blank.`,
       });
     }
-    if (/@@TOC:[^@]+@@/.test(content)) {
+    if (/@@TOC:[^@]+@@/.test(content.replace(/\s+/g, ''))) {
       issues.push({
         severity: 'P0',
         code: 'PDF_TOC_MARKER_LEAK',
@@ -393,11 +405,38 @@ export function auditFinalPdf(pdfPath, tocWithPages = [], options = {}) {
     }
   }
 
+  // Sparse-page density check (P1 Warning): detect chapter openings or tails using < 25% of printable A4 height
+  const checkSparsePages = options.checkSparsePages !== false;
+  const sparseThreshold = options.sparsePageThreshold ?? DEFAULT_SPARSE_PAGE_THRESHOLD;
+  let pageContentRatios = null;
+  let sparsePageCount = 0;
+
+  if (checkSparsePages && pages.length > 1) {
+    try {
+      pageContentRatios = measurePageContentRatios(pdfPath, options);
+      for (let idx = 1; idx < pageContentRatios.length; idx++) {
+        const ratio = pageContentRatios[idx];
+        if (ratio > 0 && ratio < sparseThreshold) {
+          sparsePageCount++;
+          issues.push({
+            severity: 'P1',
+            code: 'PDF_SPARSE_PAGE',
+            detail: `Body page ${idx} (PDF page ${idx + 1}) occupies only ${Math.round(ratio * 100)}% of printable A4 height (< ${Math.round(sparseThreshold * 100)}% threshold); check for sparse chapter opening or pushed screen card.`,
+          });
+        }
+      }
+    } catch {
+      pageContentRatios = null;
+    }
+  }
+
   return {
     issues,
     stats: {
       totalPages: pages.length,
       bodyPages: bodyPages.length,
+      sparsePages: sparsePageCount,
+      pageContentRatios,
     },
   };
 }
@@ -460,72 +499,4 @@ export function auditCaptureManifest(manifest, overlapViolations = []) {
   }
 
   return issues;
-}
-
-/**
- * Generates a Markdown PDF QA Gate report covering all built manuals.
- */
-export function generatePdfQaReport(manualResults = []) {
-  const allIssues = manualResults.flatMap((r) =>
-    (r.qa?.issues || []).map((iss) => ({ manual: r.name, ...iss }))
-  );
-  const p0Count = allIssues.filter((i) => i.severity === 'P0').length;
-  const p1Count = allIssues.filter((i) => i.severity === 'P1').length;
-  const overallStatus = p0Count === 0 ? 'PASS' : 'FAIL (HARD STOP)';
-
-  const lines = [
-    '# PDF Quality Assurance Gate Report (Hard-Stop Verification)',
-    '',
-    `- **Generated At:** ${new Date().toISOString()}`,
-    `- **Overall Gate Status:** **${overallStatus}**`,
-    `- **P0 Blocking Violations:** ${p0Count}`,
-    `- **P1 Warnings:** ${p1Count}`,
-    '',
-    '---',
-    '',
-    '## 1. Per-Manual Gate Summary',
-    '',
-    '| Manual | Pages | Screens | P0 Violations | P1 Warnings | Status |',
-    '| :--- | :---: | :---: | :---: | :---: | :---: |',
-  ];
-
-  for (const r of manualResults) {
-    const issues = r.qa?.issues || [];
-    const mp0 = issues.filter((i) => i.severity === 'P0').length;
-    const mp1 = issues.filter((i) => i.severity === 'P1').length;
-    lines.push(
-      `| \`${r.name}\` | ${r.qa?.stats?.totalPages ?? '-'} | ${r.qa?.stats?.screenCount ?? '-'} | ${mp0} | ${mp1} | ${mp0 === 0 ? 'PASS' : 'FAIL'} |`
-    );
-  }
-
-  lines.push('', '## 2. Gate Findings', '');
-  if (allIssues.length === 0) {
-    lines.push('All automated DOM, layout, pagination, hygiene, and TOC integrity checks passed with 0 violations.', '');
-  } else {
-    for (const iss of allIssues) {
-      lines.push(`- **[${iss.severity} · ${iss.code}]** \`${iss.manual}\`: ${iss.detail}`);
-    }
-    lines.push('');
-  }
-
-  lines.push(
-    '---',
-    '',
-    '## 3. Mandatory Visual & Human Sign-Off Gate (Required Before Delivery)',
-    '',
-    '- [ ] Every rendered `preview-pages/<manual>/page-*.png` visually inspected by AI (Cover, TOC, every Chapter start, every Screen card).',
-    '- [ ] Zero orphaned headings, zero split screen blocks, zero overlapping red callout badges.',
-    '- [ ] Zero PII / real faces / test garbage data visible inside screenshots.',
-    '- [ ] Human reviewer confirmed business workflow accuracy and approved final PDF.',
-    ''
-  );
-
-  return lines.join('\n');
-}
-
-export async function writePdfQaReport(manualResults, outPath) {
-  const md = generatePdfQaReport(manualResults);
-  await mkdir(path.dirname(outPath), { recursive: true });
-  await writeFile(outPath, md, 'utf8');
-  return outPath;
 }

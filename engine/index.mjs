@@ -20,13 +20,25 @@ export {
 export {
   DEFAULT_VIEWPORT,
   DEFAULT_SAFE_AREA,
+  DEFAULT_DYNAMIC_MARGIN,
   buildAutoUrlReplacements,
   applyDomHygiene,
   auditPageUi,
+  detectEffectiveSafeArea,
   resolveBox,
   createScreenCapturer,
   runCapture,
 } from './capture-runner.mjs';
+
+export {
+  buildPlaceholderSvg,
+  relativeIso,
+  createMockToolkit,
+} from './mock-fixtures.mjs';
+
+export {
+  computeAnnotationLayout,
+} from './annotation-layout.mjs';
 
 export {
   generateAuditReport,
@@ -34,6 +46,8 @@ export {
 } from './audit-report.mjs';
 
 export {
+  GOOGLE_SARABUN_SIZE_ADJUST,
+  isGoogleSarabunFontPath,
   toBase64DataUri,
   loadEmbeddedAssets,
   fontFaceCss,
@@ -54,6 +68,7 @@ export {
 } from './components.mjs';
 
 export {
+  resolveTocPagesFromText,
   resolveTocPages,
   renderPreviewPages,
   generateManualPdf,
@@ -62,6 +77,9 @@ export {
 
 export {
   QA_EXIT_CODE,
+  DEFAULT_SPARSE_PAGE_THRESHOLD,
+  computePgmContentRatio,
+  measurePageContentRatios,
   auditCoverDom,
   auditBodyDom,
   auditFinalPdf,

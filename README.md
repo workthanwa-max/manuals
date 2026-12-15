@@ -21,11 +21,14 @@
 │   ├── cli.mjs                              # CLI: init, capture, build, audit, preview, all
 │   ├── config-loader.mjs                    # ตัวอ่านและแปลงค่าจาก manual-config.md
 │   ├── scaffolder.mjs                       # ตัวสร้างโครงสร้าง manual-spec/ อัตโนมัติ
-│   ├── capture-runner.mjs                   # Playwright capture + Dual-URL/PDPA hygiene + overlap gate
+│   ├── capture-runner.mjs                   # Playwright capture + Dynamic Safe-Area + scrollToSelector + setup/cleanup
+│   ├── mock-fixtures.mjs                    # ตัวช่วย mockApi / mockImage / relativeIso โดยไม่ต้องแก้ DB จริง
+│   ├── annotation-layout.mjs                # Smart Padding + 4-Corner Badge & Box Anti-Collision
 │   ├── audit-report.mjs                     # ตัวสร้างรายงาน reports/ui-audit-report.md
-│   ├── layout-styles.mjs                    # CSS, ปก, กรอบมือถือ/เดสก์ท็อป และ SVG annotation
+│   ├── layout-styles.mjs                    # CSS, Auto Font-Metric Normalization (Sarabun 74%), ปก และการ์ดหน้าจอ
 │   ├── components.mjs                       # ตัวสร้าง Front Matter, บทนำ, Glossary, Appendices
-│   ├── pdf-builder.mjs                      # Two-pass TOC resolver + Ghostscript merge + preview PNG
+│   ├── pdf-builder.mjs                      # Two-pass Monospace TOC resolver + Ghostscript merge + preview PNG
+│   ├── qa-gate.mjs                          # Hard-Stop QA Gate + Sparse-Page Check (< 25% A4)
 │   └── playwright-loader.mjs                # ตัวโหลด Playwright แบบยืดหยุ่น
 ├── assets/fonts/                            # ฟอนต์ Sarabun (SIL OFL 1.1) พร้อมใช้งานทันที (หรือวาง THSarabunNew เพิ่มได้)
 └── .agents/skills/visual-user-manual/       # Antigravity Agent Skill พร้อมใช้งาน

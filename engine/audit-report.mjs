@@ -89,8 +89,9 @@ export function generateAuditReport(manifest, options = {}) {
       lines.push(`- **[Runtime Error]** \`${err.flow || err.role || 'unknown'}\` (${err.type}): ${err.msg}`);
     }
     for (const v of overlapViolations) {
+      const sa = v.safeArea ? ` (safeArea=[${v.safeArea.top}..${v.safeArea.bottom}] ${v.safeArea.mode || ''})` : '';
       lines.push(
-        `- **[Overlap Violation]** \`${v.file}\` step ${v.box?.step} ("${v.box?.label}"): y=${v.box?.y}, h=${v.box?.height}`
+        `- **[Overlap Violation]** \`${v.file}\` step ${v.box?.step} ("${v.box?.label}"): y=${v.box?.y}, h=${v.box?.height}${sa}`
       );
     }
     lines.push('');

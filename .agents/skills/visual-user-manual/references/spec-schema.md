@@ -56,13 +56,16 @@ export default {
     baseUrl: 'http://localhost:5173',
     capturesDir: '/abs/path/to/manuals/captures',
     viewport: { width: 390, height: 844 }, // or { width: 1280, height: 800 } for desktop
-    safeArea: { top: 64, bottom: 766 },
+    safeArea: { top: 64, bottom: 766 },    // fallback bounds when fixed/sticky detection is off or unavailable
+    dynamicSafeArea: true,                 // auto-detects active fixed/sticky header & bottom bar per capture (minY=8 if none)
     deviceScaleFactor: 2,
     reducedMotion: 'reduce',
     strictOverlapGate: true,
     autoUrlHygiene: true,        // auto-maps capture.baseUrl (localhost/127.0.0.1) -> brand.productionUrl
     writeAuditReport: true,      // auto-writes reports/ui-audit-report.md after capture
     auditReportPath: undefined,  // optional custom path for audit markdown
+    setup: async ({ spec, baseUrl, state }) => {},    // optional spec-level setup hook
+    cleanup: async (state, ctx) => {},                // optional spec-level cleanup (runs in finally)
     hygieneReplacements: [['0812345678', '08X-XXX-5678']],
     hygieneFn: async (page) => {}, // optional custom DOM scrubber
     audit: {
@@ -70,7 +73,7 @@ export default {
       maxBottomNavLabelHeight: 24,
       clippedSelectors: 'button, a, input, select, h1, h2, h3',
     },
-    flows: [ /* { key, run, cleanup, viewport?, safeArea?, contextOptions? } */ ],
+    flows: [ /* { key, setup?, mocks?, run, cleanup?, viewport?, safeArea?, dynamicSafeArea?, contextOptions? } */ ],
   },
   manuals: [
     {
@@ -95,25 +98,32 @@ export default {
 
 Each item in `spec.capture.flows`:
 - `key` (`string`, required): Subdirectory name under `captures/` and key in `annotations-manifest.json`.
-- `viewport` / `safeArea` (optional): Per-flow override (e.g., mix a `390×844` mobile flow and a `1280×800` desktop admin flow in one spec).
-- `run({ page, context, baseUrl, capture, spec, state })` (`async function`, required): Executes Playwright navigation and calls `capture(...)`.
-- `cleanup(state)` (`async function`, optional): Runs in `finally` even if `run` throws; use to delete draft database records created during capture.
+- `viewport` / `safeArea` / `dynamicSafeArea` (optional): Per-flow override (e.g., mix a `390×844` mobile flow and a `1280×800` desktop admin flow in one spec; `dynamicSafeArea` defaults to `true`).
+- `mocks` (`Array | async function`, optional): Declarative Playwright `context.route()` fixtures (`{ url, method?, status?, json?, handler?, image? }`) automatically scoped to the flow context without mutating the database.
+- `setup({ page, context, baseUrl, spec, state, mockApi, mockImage, applyMocks, relativeIso, buildPlaceholderSvg })` (`async function`, optional): Runs before `run(...)`; register API/image mocks or prepare demo state safely. Any returned object is merged into `state`.
+- `run({ page, context, baseUrl, capture, spec, state, mockApi, mockImage, relativeIso })` (`async function`, required): Executes Playwright navigation and calls `capture(...)`.
+- `cleanup(state, ctx)` (`async function`, optional): Runs in `finally` even if `setup` or `run` throws; use to release temporary resources or delete draft database records created during capture.
 
 ### `capture(filename, urlPath, targets, options)`
 - `filename`: PNG basename without extension (saved as `captures/<key>/<filename>.png`).
 - `urlPath`: Relative path (joined with `baseUrl`), full URL, or `null` to capture the current page without navigating.
 - `targets`: Array of `{ label, locate?, selector?, allowTopHeader?, allowBottomNav? }`:
   - `locate(page)` returns a Playwright `Locator`, or provide CSS `selector`.
-  - Boxes outside `safeArea` are clipped or skipped unless `allowTopHeader` / `allowBottomNav` is `true`.
-- `options`: `{ waitForText, beforeCapture, scrollY, fullPage, waitUntil, settleMs, afterBeforeCaptureMs, hygieneReplacements, hygieneFn }`.
+  - Safe-area bounds are dynamically detected from live `position: fixed`/`sticky` header/footer bars at capture time (`minY = 8` when no top bar covers the viewport), unless `dynamicSafeArea: false` or an explicit `options.safeArea` is passed.
+- `options`: `{ waitForText, beforeCapture, scrollY, scrollToSelector, scrollMarginTop, scrollBlock, dynamicSafeArea, safeArea, fullPage, waitUntil, settleMs, afterBeforeCaptureMs, hygieneReplacements, hygieneFn }`:
+  - When neither `scrollToSelector` nor `scrollY` is specified (`scrollY === undefined`), the runner preserves the current scroll position (never resets scroll done inside `beforeCapture`). Pass `scrollY: 0` explicitly to scroll back to top.
+  - `scrollToSelector` accepts a CSS selector or `(page) => Locator` and scrolls the element into view instantly with `scrollMarginTop` (`'auto'` = detected fixed header height + `12px`, or a pixel number).
 
 ---
 
 ## 3. Content Helpers (`engine/components.mjs` & `engine/layout-styles.mjs`)
 
-- `renderScreenBlock(screen, manifestMap, theme, { capturesRoot, viewport, layout, fontFamily, labels, maxBoxes })`
+- `renderScreenBlock(screen, manifestMap, theme, { capturesRoot, viewport, layout, fontFamily, labels, maxBoxes, showAnnotationLegend, annotationPad })`
   - `layout`: `'auto'` (default), `'mobile'` (side-by-side phone frame), or `'desktop'` (stacked browser frame + 2-column steps).
-  - `screen`: `{ id, captureFile, title, displayUrl, caption, summary, steps: [{ title, detail }], tip?, warning?, overrideBoxes?, layout?, viewport? }`
+  - `showAnnotationLegend`: defaults to `false` (numbered `.step-badge` circles default to red `#DC2626` to match the red screenshot callouts directly and keep chapter openings compact).
+  - Smart padding (`basePad = 6 * scale`, auto-shrinking only sides facing neighboring boxes) and 4-corner scored badge collision avoidance (checking both placed badges and all other box rectangles) are enabled automatically via `computeAnnotationLayout`.
+  - Google Sarabun (`Sarabun-*.ttf`) automatically receives `size-adjust: 74%` in `@font-face` so 16pt layouts match `TH Sarabun New` metrics (override via `assets.fontSizeAdjust`).
+  - `screen`: `{ id, captureFile, title, displayUrl, caption, summary, steps: [{ title, detail }], tip?, warning?, overrideBoxes?, layout?, viewport?, showAnnotationLegend? }`
 - `buildFrontMatterHtml({ brand, meta, tocEntries, revisionHistory, pdpaNotice, prefaceIntro, symbolsTable, beginnerTip, labels })`
 - `buildFoundationChapterHtml({ id, kicker, title, introHtml, diagramTitle, diagramSvg, benefitsTitle, benefitsHtml })`
 - `buildGlossaryChapterHtml({ id, kicker, title, intro, items })`
@@ -122,11 +132,12 @@ Each item in `spec.capture.flows`:
 
 ---
 
-## 4. Two-Pass TOC Resolution (`engine/pdf-builder.mjs`)
+## 4. Two-Pass TOC Resolution & Sparse-Page QA (`engine/pdf-builder.mjs` & `engine/qa-gate.mjs`)
 
-- In Pass 1, the builder injects invisible `position:absolute` `@@TOC:<id>@@` markers inside every DOM element matching `entry.id` from `tocTemplate`.
-- `resolveTocPages` extracts per-page text with `pdftotext` and maps each `id` to its real 1-based body page number (falling back to `entry.searchKey || entry.label` if an ID marker is absent).
+- In Pass 1, the builder injects invisible `position:absolute` `@@TOC:<id>@@` markers rendered in monospace (`'DejaVu Sans Mono', monospace`) inside every DOM element matching `entry.id` from `tocTemplate`.
+- `resolveTocPages` extracts per-page text with `pdftotext`, strips whitespace before matching `@@TOC:<id>@@` (immune to `pdftotext` token splitting), and maps each `id` to its real 1-based body page number (falling back to `entry.searchKey || entry.label` if an ID marker is absent).
 - Pass 2 renders the final body cleanly **without** markers and merges it after the full-bleed cover PDF via Ghostscript (`gs`).
+- `auditFinalPdf` also checks rendered body page vertical coverage via `pdftoppm -gray -r 36` and emits a **P1 Warning (`PDF_SPARSE_PAGE`)** when any body page occupies `< 25%` of printable A4 height (configurable via `spec.qa.sparsePageThreshold` / `spec.qa.checkSparsePages`).
 
 ---
 

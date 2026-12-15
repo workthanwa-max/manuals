@@ -52,28 +52,28 @@ function buildFooterTemplate(fonts, leftText, pageLabel, options = {}) {
 }
 
 /**
- * Resolves real page numbers from a Pass-1 PDF using embedded `@@TOC:<id>@@`
- * markers (primary) with text fallback (`entry.searchKey || entry.label`).
+ * Resolves real 1-based page numbers from raw `pdftotext` output using embedded
+ * `@@TOC:<id>@@` markers (whitespace-normalized) with text fallback.
  */
-export function resolveTocPages(pdfPath, tocTemplate) {
-  const txt = execFileSync('pdftotext', [pdfPath, '-'], { encoding: 'utf8' });
-  const pages = txt.split('\f');
+export function resolveTocPagesFromText(pdfText, tocTemplate, sourceLabel = 'PDF') {
+  const pages = String(pdfText || '').split('\f');
+  const compactPages = pages.map((p) => p.replace(/\s+/g, ''));
 
   // Determine TOC page index so fallback label searches skip the TOC table itself
   let tocPageIdx = -1;
-  for (let i = 0; i < pages.length; i++) {
-    if (pages[i].includes('@@TOC:toc@@')) {
+  for (let i = 0; i < compactPages.length; i++) {
+    if (compactPages[i].includes('@@TOC:toc@@')) {
       tocPageIdx = i;
       break;
     }
   }
 
   return tocTemplate.map((entry) => {
-    const marker = `@@TOC:${entry.id}@@`;
+    const compactMarker = `@@TOC:${entry.id}@@`.replace(/\s+/g, '');
     let foundPage = null;
 
-    for (let i = 0; i < pages.length; i++) {
-      if (pages[i].includes(marker)) {
+    for (let i = 0; i < compactPages.length; i++) {
+      if (compactPages[i].includes(compactMarker)) {
         foundPage = i + 1;
         break;
       }
@@ -92,10 +92,19 @@ export function resolveTocPages(pdfPath, tocTemplate) {
     }
 
     if (foundPage === null) {
-      throw new Error(`TOC entry "${entry.id}" (${entry.label}) not found in ${pdfPath}`);
+      throw new Error(`TOC entry "${entry.id}" (${entry.label}) not found in ${sourceLabel}`);
     }
     return { ...entry, page: foundPage };
   });
+}
+
+/**
+ * Resolves real page numbers from a Pass-1 PDF using embedded `@@TOC:<id>@@`
+ * markers (primary) with text fallback (`entry.searchKey || entry.label`).
+ */
+export function resolveTocPages(pdfPath, tocTemplate) {
+  const txt = execFileSync('pdftotext', [pdfPath, '-'], { encoding: 'utf8' });
+  return resolveTocPagesFromText(txt, tocTemplate, pdfPath);
 }
 
 /**
@@ -216,7 +225,7 @@ export async function generateManualPdf(
         const marker = document.createElement('span');
         marker.setAttribute('data-toc-marker', 'true');
         marker.style.cssText =
-          'position:absolute;top:0;left:0;font-size:6px;line-height:6px;color:rgba(255,255,255,0.01);pointer-events:none;white-space:nowrap;';
+          "position:absolute;top:0;left:0;font-family:'DejaVu Sans Mono',monospace;font-size:7px;line-height:7px;letter-spacing:0;color:rgba(255,255,255,0.01);pointer-events:none;white-space:nowrap;";
         marker.textContent = `@@TOC:${id}@@`;
         el.prepend(marker);
       }
@@ -322,6 +331,8 @@ export async function buildManuals(spec, options = {}) {
     requireFormalStructure: (options.requireFormalStructure ?? spec.qa?.requireFormalStructure) !== false,
     maxBoxes: options.maxBoxes ?? spec.qa?.maxBoxes ?? 4,
     requireStepBoxParity: (options.requireStepBoxParity ?? spec.qa?.requireStepBoxParity) !== false,
+    checkSparsePages: (options.checkSparsePages ?? spec.qa?.checkSparsePages) !== false,
+    sparsePageThreshold: options.sparsePageThreshold ?? spec.qa?.sparsePageThreshold ?? 0.25,
   };
 
   const results = [];
