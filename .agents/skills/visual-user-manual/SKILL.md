@@ -60,30 +60,45 @@ Every deliverable PDF must meet **enterprise / government / ISO-ready publicatio
 
 ## Core Principles (Always Enforce)
 
-1. **Consultative Mode First:** Users who rarely author formal documentation need clear explanations. Before building, present the proposed role split, 6-part document blueprint, typography hierarchy, annotation style, and PDPA hygiene plan in plain language.
-2. **One Manual Per Role:** Separate user manuals cleanly by role (e.g., Customer, Staff/Merchant, Admin/Officer), giving each role its own PDF file, theme accent, and user-journey ordering.
-3. **Standard 6-Part Document Blueprint:**
-   1. **Role-Specific Cover Page** (brand lockup, role pill, highlights, production URL, version, date)
-   2. **Standard Front Matter** (Document Control table, Revision History, PDPA Notice, Preface & Visual Legend, Two-Pass Exact TOC)
-   3. **System Overview** (What is this system? + Role Ecosystem SVG diagram + Role Benefits)
+1. **Reference-Driven Style Intake (Phase 0 First):** Always check `reference-manuals/` before designing a manual. If the user placed favorite sample manuals (`.pdf`, `.png`, `.jpg`, `.md`), inspect them via `node engine/cli.mjs inspect-ref`, visually review the rendered sample PNGs, and synthesize `manual-spec/style-profile.json` so the exported PDF adopts the reference's layout DNA (cover archetype, full-bleed brand footer band, ruled TOC, editorial chapter openers, frameless screenshots, comparison matrices, back cover) while **strictly using only the user's own system screens, branding, and content (NEVER copy third-party logos, copyrighted photos, or text)**.
+2. **Consultative Mode First:** Users who rarely author formal documentation need clear explanations. Before building, present the extracted Reference Style Summary (if any), color strategy (`brand` colors by default vs `reference` palette), page size (`A4` default or `A5` booklet), proposed role split, 6-part document blueprint, annotation style, and PDPA hygiene plan in plain language.
+3. **One Manual Per Role:** Separate user manuals cleanly by role (e.g., Customer, Staff/Merchant, Admin/Officer), giving each role its own PDF file, theme accent, and user-journey ordering.
+4. **Built-in Publication Presets (`engine/style-profile.mjs`):**
+   - **`editorial-guidebook` (New Default for Fresh Projects):** Publication-grade magazine/guidebook layout inspired by flagship software guidebooks — Split-Band Cover (`editorial-split`), Full-Bleed Brand Footer Band (`brand-band`, zero noisy top header), Editorial Ruled TOC (`editorial-ruled` with square color bullets & bold right-aligned page numbers), Compact Colophon Front Matter, Editorial Lead Chapter Openers, Clean Frameless Screen Blocks + 2-Column Editorial Flow, Color-Coded Comparison Matrices, and Full-Bleed Brand Back Cover.
+   - **`classic-formal`:** Traditional ISO/government SOP layout (3-page Front Matter, dotted TOC, classic top/bottom hairline header/footer, bordered screen cards) preserved 100% for strict formal compliance.
+5. **Standard 6-Part Document Blueprint:**
+   1. **Role-Specific Cover Page** (`editorial-split`, `minimal-band`, or `classic-formal`)
+   2. **Front Matter** (`compact-colophon` or `full-iso` Document Control, Revision History, PDPA Notice, Reading Guide, and Two-Pass Exact `#toc`)
+   3. **System Overview** (What is this system? + Role Ecosystem SVG diagram + Role/Permission Comparison Matrix)
    4. **Glossary & Key Symbols** (plain everyday terms, zero developer jargon)
-   5. **User-Journey Core Chapters** (Onboarding → First-Time Setup → Daily Core Flows → Supporting Flows → Reports & Account; every screen card includes `URL หน้าจอ`, annotated screenshot, 1-to-1 numbered steps, Tips/Warnings)
-   6. **Appendices** (FAQ, Printable Quick-URL Reference Table, Security & Support Contact)
+   5. **User-Journey Core Chapters** (optional Part Dividers + Editorial Lead Openers + Annotated Screenshots matched 1-to-1 with steps, Tips/Warnings)
+   6. **Appendices & Back Cover** (FAQ, Printable Quick-URL Reference Table, Security & Support Contact, plus Full-Bleed Brand Back Cover)
    - See [./references/document-standards.md](./references/document-standards.md) for typography scales and layout rules.
-4. **3-Layer Legal / PDPA Hygiene Protocol:**
+6. **3-Layer Legal / PDPA Hygiene Protocol:**
    1. *Pre-capture Data Audit:* Scan demo accounts and seed data for real human faces, personal phone/emails, and test garbage names; back up DB before sanitizing if DB edits are needed.
    2. *Automatic Dual-URL & DOM Scrubbing:* Map `capture.baseUrl` (e.g. `http://localhost:5173`) to `brand.productionUrl` automatically (`autoUrlHygiene: true`) and scrub remaining PII in DOM text/inputs immediately before screenshot capture.
    3. *Document-Level PDPA Notice:* Include an explicit PDPA notice in Front Matter stating that screenshots use sanitized sample data.
-5. **Annotation & Layout Discipline:**
+7. **Annotation & Layout Discipline:**
    - Use DOM-derived red rounded rectangles + numbered circular badges (max 4 per screen, dynamic fixed/sticky safe-area detection, smart per-side padding, 4-corner badge-and-box anti-collision). Never hand-draw freehand circles/arrows.
-   - Keep `showAnnotationLegend: false` and red `#DC2626` `.step-badge` circles by default so chapter openings stay compact, and watch for `P1: PDF_SPARSE_PAGE` warnings (< 25% printable A4 height) in `reports/pdf-qa-report.md`.
+   - Keep `showAnnotationLegend: false` and red `#DC2626` `.step-badge` circles by default so chapter openings stay compact, and watch for `P1: PDF_SPARSE_PAGE` warnings (< 25% printable height) in `reports/pdf-qa-report.md`.
    - Use `scrollToSelector` (with `scrollMarginTop: 'auto'`) instead of brittle pixel guesses, and use `flow.setup` / `flow.mocks` (`mockApi`, `mockImage`, `relativeIso`) to simulate demo catalog data safely without mutating the local database.
-   - Support both Mobile Portrait (`390×844`, side-by-side) and Desktop Web (`1280×800`, stacked browser frame).
+   - Support both Mobile Portrait (`390×844`, side-by-side) and Desktop Web (`1280×800`, stacked frame or 2-column editorial flow), and both `A4` (default) and `A5` page sizes.
    - Prevent split screen blocks, orphaned headings, and clipped tables (`break-inside: avoid` / `break-after: avoid`).
 
-## 5-Phase Execution Workflow (Strict Dual-Verification QA Gate)
+## 6-Phase Execution Workflow (Reference-Driven + Strict Dual-Verification QA Gate)
 
 Coordinate with any installed testing or security skills in the target workspace when available.
+
+### Phase 0: Reference Style Intake (`reference-manuals/`)
+1. Check whether `reference-manuals/` contains any user-provided sample files (`.pdf`, `.png`, `.jpg`, `.webp`, `.md`, ignoring `README.md`).
+2. If sample files exist, run the automated Reference Inspector:
+   ```bash
+   node engine/cli.mjs inspect-ref --dir ./reference-manuals --out ./.tmp-ref-inspect
+   ```
+3. Read `.tmp-ref-inspect/reference-summary.md` and **visually inspect** the rendered sample PNGs (`sample-p*.png`) or reference images.
+4. Extract ONLY the **visual grammar** (Cover variant, Page size `A4`/`A5`, Footer band vs classic rules, TOC style, Chapter opener style, Screen block style, Back Cover) — **NEVER copy third-party logos, copyrighted photos, or text**.
+5. Confirm with the user whether to keep their own system brand colors (`colorMode: "brand"`, recommended default) or adopt the reference palette, then save the agreed profile to `manual-spec/style-profile.json` (which `build` loads automatically).
+6. If `reference-manuals/` is empty, proceed with the default `editorial-guidebook` preset (or `classic-formal` if the user prefers strict ISO SOP styling).
 
 ### Phase 1: Explore App & Present Consultative Plan
 1. Check if `manual-config.md` already exists in the workspace; if not, copy [./examples/manual-config.template.md](./examples/manual-config.template.md) to `manual-config.md` and ask the user to fill in (or confirm) core fields: `production_url`, `local_url`, `brand_name`, `logo_png`/`logo_svg`, `roles`, demo login credentials, and PDPA terms.

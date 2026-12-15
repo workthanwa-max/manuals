@@ -96,10 +96,11 @@ export function renderRoleContentMjs({ role, config, engineRel }) {
         ],
   };
 
+  const isCompactFront = config.styleProfile?.frontMatter?.mode === 'compact-colophon';
   const tocTemplate = isEn
     ? [
-        { id: 'doc-control', label: 'Document Control & PDPA Notice', level: 1 },
-        { id: 'preface', label: 'Preface & Visual Symbols', level: 1 },
+        { id: 'doc-control', label: isCompactFront ? 'Document Details & Reading Guide' : 'Document Control & PDPA Notice', level: 1 },
+        ...(isCompactFront ? [] : [{ id: 'preface', label: 'Preface & Visual Symbols', level: 1 }]),
         { id: 'toc', label: 'Table of Contents', level: 1 },
         { id: 'ch-1', label: `Chapter 1: What is ${config.brand.name}?`, level: 1 },
         { id: 'ch-2', label: 'Chapter 2: Glossary & Key Terms', level: 1 },
@@ -111,8 +112,8 @@ export function renderRoleContentMjs({ role, config, engineRel }) {
         { id: 'app-c', label: 'Appendix C: Security & Support Contact', level: 1 },
       ]
     : [
-        { id: 'doc-control', label: 'ข้อมูลควบคุมเอกสารและคำชี้แจง PDPA', level: 1 },
-        { id: 'preface', label: 'คำนำและวิธีใช้งานคู่มือ', level: 1 },
+        { id: 'doc-control', label: isCompactFront ? 'ข้อมูลเอกสารและแนวทางการอ่านคู่มือ' : 'ข้อมูลควบคุมเอกสารและคำชี้แจง PDPA', level: 1 },
+        ...(isCompactFront ? [] : [{ id: 'preface', label: 'คำนำและวิธีใช้งานคู่มือ', level: 1 }]),
         { id: 'toc', label: 'สารบัญ', level: 1 },
         { id: 'ch-1', label: `บทที่ 1: ${config.brand.name} คืออะไร?`, level: 1 },
         { id: 'ch-2', label: 'บทที่ 2: คำศัพท์และสัญลักษณ์ที่ใช้บ่อย', level: 1 },
@@ -162,13 +163,15 @@ const ECOSYSTEM_SVG = \`
   </svg>
 \`;
 
-export function build${capKey}BodyHtml({ manifestMap, tocWithPages, capturesRoot, viewport, layout, lang }) {
-  const s = (opts) => renderScreenBlock(opts, manifestMap, ${upperKey}_THEME, { capturesRoot, viewport, layout, lang });
+export function build${capKey}BodyHtml({ manifestMap, tocWithPages, capturesRoot, viewport, layout, lang, styleProfile, theme }) {
+  const s = (opts) => renderScreenBlock(opts, manifestMap, ${upperKey}_THEME, { capturesRoot, viewport, layout, lang, styleProfile });
 
   const frontMatter = buildFrontMatterHtml({
     brand: BRAND,
     meta: ${upperKey}_META,
     tocEntries: tocWithPages,
+    styleProfile,
+    theme: theme || ${upperKey}_THEME,
     revisionHistory: [{
       version: ${JSON.stringify(config.version)},
       date: ${JSON.stringify(config.date)},
@@ -188,6 +191,7 @@ export function build${capKey}BodyHtml({ manifestMap, tocWithPages, capturesRoot
     id: 'ch-1',
     kicker: ${JSON.stringify(isEn ? 'Chapter 1 · System Overview' : 'บทที่ 1 · ความเข้าใจพื้นฐาน')},
     title: ${JSON.stringify(isEn ? `What is ${config.brand.name}?` : `${config.brand.name} คืออะไร และทำงานร่วมกันอย่างไร?`)},
+    styleProfile,
     introHtml: ${JSON.stringify(isEn ? `<strong>${config.brand.name}</strong> unifies daily operations across user roles in one platform.` : `<strong>${config.brand.name}</strong> คือแพลตฟอร์มดิจิทัลที่ช่วยเชื่อมโยงการทำงานของทุกบทบาทเข้าด้วยกันอย่างเป็นระบบ`)},
     diagramTitle: ${JSON.stringify(isEn ? 'Role Ecosystem Diagram' : 'แผนภาพความเชื่อมโยงระหว่างบทบาทในระบบ')},
     diagramSvg: ECOSYSTEM_SVG,
@@ -199,6 +203,7 @@ export function build${capKey}BodyHtml({ manifestMap, tocWithPages, capturesRoot
     id: 'ch-2',
     kicker: ${JSON.stringify(isEn ? 'Chapter 2 · Key Terms' : 'บทที่ 2 · ความรู้ก่อนเริ่มใช้งาน')},
     title: ${JSON.stringify(isEn ? 'Glossary & Terminology' : 'คำศัพท์และสัญลักษณ์ที่ใช้บ่อยในระบบ')},
+    styleProfile,
     intro: ${JSON.stringify(isEn ? 'Key terms you will encounter while using the application.' : 'คำศัพท์สำคัญที่พบบ่อยบนหน้าจอเพื่อให้ใช้งานได้อย่างเข้าใจตรงกัน')},
     items: ${JSON.stringify(isEn ? [[config.brand.name, 'Core web platform described in this manual.'], ['Dashboard', 'Main landing workspace after signing in.']] : [[config.brand.name, 'ระบบหลักที่ใช้ปฏิบัติงานตามคู่มือฉบับนี้'], ['หน้าหลัก (Dashboard)', 'หน้าจอแรกหลังเข้าสู่ระบบที่รวมเมนูด่วนและสถานะสำคัญ']])},
   });
@@ -216,7 +221,7 @@ export function build${capKey}BodyHtml({ manifestMap, tocWithPages, capturesRoot
 
   const ch3 = \`
     <section class="chapter-start" id="ch-3">
-      \${buildChapterBanner({ kicker: ${JSON.stringify(isEn ? 'Chapter 3 · Getting Started' : 'บทที่ 3 · การเริ่มต้นใช้งาน')}, title: ${JSON.stringify(isEn ? 'Sign In & Daily Workspace' : 'การเข้าสู่ระบบและหน้าจอหลัก')} })}
+      \${buildChapterBanner({ kicker: ${JSON.stringify(isEn ? 'Chapter 3 · Getting Started' : 'บทที่ 3 · การเริ่มต้นใช้งาน')}, title: ${JSON.stringify(isEn ? 'Sign In & Daily Workspace' : 'การเข้าสู่ระบบและหน้าจอหลัก')}, styleProfile })}
       \${loginIntro}
       \${s({
         id: ${JSON.stringify(`${role.key}-login`)},
@@ -241,6 +246,7 @@ export function build${capKey}BodyHtml({ manifestMap, tocWithPages, capturesRoot
 
   const appendices = buildAppendicesHtml({
     brand: BRAND,
+    styleProfile,
     faqs: ${JSON.stringify(isEn ? [{ q: 'What if I forget my password?', a: 'Contact your system administrator for a password reset.' }] : [{ q: 'หากลืมรหัสผ่านต้องทำอย่างไร?', a: 'ติดต่อผู้ดูแลระบบหรือศูนย์ช่วยเหลือเพื่อขอรีเซ็ตรหัสผ่านใหม่' }])},
     quickUrls: ${JSON.stringify(isEn ? [{ name: 'Sign In', path: role.loginPath, desc: 'Account authentication page' }, { name: 'Home', path: '/home', desc: 'Main role workspace' }] : [{ name: 'เข้าสู่ระบบ', path: role.loginPath, desc: 'หน้าเข้าสู่ระบบ' }, { name: 'หน้าหลัก', path: '/home', desc: 'หน้าจอหลักของบทบาท' }])},
     contactTitle: ${JSON.stringify(isEn ? 'Support & Contact Channels' : 'ช่องทางติดต่อผู้ดูแลระบบ')},

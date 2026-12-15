@@ -6,11 +6,15 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import {
+  buildAppendicesHtml,
   buildChapterSectionHtml,
+  buildComparisonMatrixHtml,
   buildFrontMatterHtml,
   buildManuals,
+  buildPartDividerHtml,
   loadPlaywright,
   renderScreenBlock,
+  resolveStyleProfile,
   runCapture,
 } from '../engine/index.mjs';
 
@@ -324,5 +328,207 @@ test('E2E: dynamic safe-area, scroll preservation, scrollToSelector, setup/clean
     server.close();
     await rm(tmpDir, { recursive: true, force: true });
     await rm(googleFontsDir, { recursive: true, force: true }).catch(() => {});
+  }
+});
+
+test('E2E: editorial-guidebook preset (Split Cover, Brand Footer Band, Ruled TOC, Matrix, Part Divider, Back Cover & QA PASS)', { skip: !hasPlaywright() }, async () => {
+  const { server, baseUrl } = await startFixtureServer();
+  const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'manual-editorial-e2e-'));
+
+  try {
+    const editorialProfile = resolveStyleProfile('editorial-guidebook');
+    const theme = {
+      primary: '#0F4C5C',
+      accent: '#0E7490',
+      soft: '#F0F9FA',
+      border: '#BAE6FD',
+      phoneBorder: '#94A3B8',
+    };
+
+    const spec = {
+      rootDir: tmpDir,
+      outDir: tmpDir,
+      capturesRoot: tmpDir,
+      manifestPath: path.join(tmpDir, 'annotations-manifest.json'),
+      fontFamily: 'TH Sarabun New',
+      lang: 'th',
+      styleProfile: editorialProfile,
+      brand: {
+        name: 'NovaOps Portal',
+        tagline: 'ระบบบริหารจัดการงานดิจิทัลสำหรับองค์กร',
+        productionUrl: 'https://portal.novaops.invalid',
+      },
+      contactLines: [
+        { label: 'เว็บไซต์ระบบจริง', value: 'https://portal.novaops.invalid' },
+        { label: 'ศูนย์ช่วยเหลือ', value: 'support@novaops.invalid · 02-123-4567' },
+      ],
+      assets: {
+        fontsDir: REPO_FONTS_DIR,
+      },
+      capture: {
+        baseUrl,
+        capturesDir: path.join(tmpDir, 'captures'),
+        viewport: { width: 390, height: 844 },
+        dynamicSafeArea: true,
+        autoUrlHygiene: true,
+        strictOverlapGate: true,
+        writeAuditReport: false,
+        flows: [
+          {
+            key: 'ops',
+            async setup({ mockApi, mockImage }) {
+              await mockImage('**/img/reward-1.png', { label: 'Catalog Banner' });
+              await mockApi('**/api/products', {
+                items: [{ id: 1, name: 'แพ็กเกจมาตรฐานองค์กร' }],
+                endsAt: '2026-12-31',
+              });
+            },
+            async run({ capture }) {
+              await capture(
+                '01_store',
+                '/store',
+                [
+                  { label: 'รายการสินค้าหลัก', selector: '#product-card-1' },
+                  { label: 'รายการสินค้าถัดไป', selector: '#product-card-2' },
+                ],
+                { scrollToSelector: '#product-card-1', scrollMarginTop: 'auto' }
+              );
+            },
+          },
+        ],
+      },
+      manuals: [
+        {
+          name: 'ops',
+          layout: 'mobile',
+          viewport: { width: 390, height: 844 },
+          outputFilename: 'NovaOps_Editorial_Manual.pdf',
+          theme,
+          meta: {
+            docCode: 'MAN-NOVA-01',
+            version: 'v2.0',
+            versionCode: 'v2.0',
+            date: '15 ธันวาคม 2569',
+            publishedDate: '15 ธันวาคม 2569',
+            roleBadge: 'สำหรับเจ้าหน้าที่ปฏิบัติการ',
+            coverTitle: 'คู่มือการใช้งาน NovaOps',
+            coverSubtitle: 'ฉบับปฏิบัติการจริง (Quick Guide)',
+            coverDescription: 'คู่มือภาพประกอบครบทุกหน้าจอ พร้อมตารางเปรียบเทียบสิทธิ์และขั้นตอนการทำงานจริง',
+            targetAudience: 'เจ้าหน้าที่ปฏิบัติการและหัวหน้าฝ่าย',
+            viewportNote: 'Mobile Portrait (390x844)',
+            coverHighlights: [
+              { title: 'เริ่มต้นไวใน 5 นาที', text: 'เข้าสู่ระบบและตรวจงานหลักได้ทันที' },
+              { title: 'ภาพหน้าจอชัดเจน', text: 'ชี้จุดปุ่มกดเรียงลำดับ 1-2 ตรงตามขั้นตอนจริง' },
+              { title: 'สรุปสิทธิ์ครบถ้วน', text: 'มีตารางเปรียบเทียบบทบาทและลิงก์ทางลัดท้ายเล่ม' },
+            ],
+          },
+          tocTemplate: [
+            { id: 'doc-control', label: 'ข้อมูลเอกสารและแนวทางการอ่านคู่มือ', level: 1 },
+            { id: 'toc', label: 'สารบัญ', level: 1 },
+            { id: 'part-1', label: 'ภาคที่ 1: ภาพรวมระบบและสิทธิ์ผู้ใช้งาน', level: 1, isPartDivider: true },
+            { id: 'ch-1', label: 'บทที่ 1: เปรียบเทียบสิทธิ์ตามบทบาท', level: 1 },
+            { id: 'ch-2', label: 'บทที่ 2: ขั้นตอนปฏิบัติงานหน้าร้านดิจิทัล', level: 1 },
+            { id: 'ops-store', label: '2.1 การตรวจสอบรายการสินค้า', level: 2 },
+            { id: 'app-a', label: 'ภาคผนวก ก: คำถามที่พบบ่อย (FAQ)', level: 1 },
+            { id: 'app-b', label: 'ภาคผนวก ข: ตารางสรุปทางลัด URL', level: 1 },
+            { id: 'app-c', label: 'ภาคผนวก ค: ความปลอดภัยและช่องทางติดต่อ', level: 1 },
+          ],
+          buildBodyFn({ manifestMap, tocWithPages, capturesRoot, viewport, layout, lang, styleProfile }) {
+            const front = buildFrontMatterHtml({
+              brand: spec.brand,
+              meta: spec.manuals[0].meta,
+              tocEntries: tocWithPages,
+              revisionHistory: [{ version: 'v2.0', date: '15 ธ.ค. 2569', summary: 'ปรับรูปเล่มสไตล์ Editorial GuideBook' }],
+              pdpaNotice: 'ข้อมูลและภาพหน้าจอทั้งหมดเป็นข้อมูลสาธิตที่คัดกรองตามมาตรฐาน PDPA เรียบร้อยแล้ว',
+              prefaceIntro: 'คู่มือฉบับนี้ออกแบบให้อ่านง่าย รวดเร็ว และตรงตามหน้าจอระบบจริงทุกขั้นตอน',
+              symbolsTable: [
+                { symbol: 'กรอบแดง + เลข 1, 2', desc: 'ตำแหน่งปุ่มหรือการ์ดสำคัญบนหน้าจอ ตรงกับขั้นตอน 1-ต่อ-1' },
+                { symbol: 'URL หน้าจอ', desc: 'ลิงก์ระบบจริงสำหรับเปิดใช้งานผ่านเบราว์เซอร์' },
+              ],
+              beginnerTip: 'สามารถเปิดดูตารางเปรียบเทียบสิทธิ์ในบทที่ 1 และลิงก์ทางลัดท้ายเล่มได้ทันที',
+              styleProfile,
+              theme,
+            });
+            const part1 = buildPartDividerHtml({
+              id: 'part-1',
+              kicker: 'PART 01 · OVERVIEW',
+              title: 'ภาพรวมระบบ',
+              subtitle: 'NovaOps Portal',
+            });
+            const ch1 = buildChapterSectionHtml({
+              id: 'ch-1',
+              kicker: 'บทที่ 1 · ภาพรวมและสิทธิ์การใช้งาน',
+              title: 'เปรียบเทียบสิทธิ์ตามบทบาท',
+              subtitle: 'Role Permission Matrix',
+              leadSummary: 'ตารางด้านล่างสรุปขอบเขตการทำงานของแต่ละบทบาท เพื่อให้ทีมงานแบ่งหน้าที่ได้อย่างชัดเจนและปลอดภัย',
+              styleProfile,
+              bodyHtml: buildComparisonMatrixHtml({
+                title: 'ตารางเปรียบเทียบสิทธิ์การเข้าถึงเมนูหลัก',
+                columns: [
+                  { label: 'ผู้ใช้งานทั่วไป', color: '#059669' },
+                  { label: 'เจ้าหน้าที่', color: '#0E7490' },
+                  { label: 'ผู้ดูแลระบบ', color: '#0F4C5C' },
+                ],
+                rows: [
+                  { feature: 'ตรวจสอบรายการสินค้า', values: [true, true, true] },
+                  { feature: 'อนุมัติคำขอและออกใบงาน', values: [false, true, true] },
+                  { feature: 'ตั้งค่าบัญชีและรายงานภาพรวม', values: [false, false, true] },
+                ],
+              }),
+            });
+            const ch2 = buildChapterSectionHtml({
+              id: 'ch-2',
+              kicker: 'บทที่ 2 · ขั้นตอนปฏิบัติงาน',
+              title: 'การใช้งานหน้าร้านดิจิทัล',
+              leadSummary: 'ตรวจสอบสถานะรายการสินค้าและรายละเอียดสำคัญก่อนยืนยันการทำรายการ',
+              styleProfile,
+              bodyHtml: renderScreenBlock(
+                {
+                  id: 'ops-store',
+                  captureFile: 'captures/ops/01_store.png',
+                  title: '2.1 การตรวจสอบรายการสินค้า',
+                  displayUrl: 'https://portal.novaops.invalid/store',
+                  caption: 'หน้าจอแสดงรายการสินค้าหลัก',
+                  summary: 'ตรวจสอบรายการและเลือกการ์ดที่ต้องการดำเนินการตามลำดับหมายเลข',
+                  steps: [
+                    { title: 'เลือกการ์ดสินค้าหลัก', detail: 'ตรวจสอบชื่อแพ็กเกจและภาพประกอบให้ถูกต้อง' },
+                    { title: 'ตรวจสอบรายการถัดไป', detail: 'เทียบเงื่อนไขกับรายการใกล้เคียงก่อนยืนยัน' },
+                  ],
+                  tip: 'สามารถแตะที่หัวข้อสินค้าเพื่อเปิดดูรายละเอียดเชิงลึกได้ทันที',
+                },
+                manifestMap,
+                theme,
+                { capturesRoot, viewport, layout, lang, styleProfile }
+              ),
+            });
+            const appendices = buildAppendicesHtml({
+              brand: spec.brand,
+              faqs: [{ q: 'หากพบข้อมูลไม่อัปเดตควรทำอย่างไร?', a: 'กดรีเฟรชหน้าจอหรือติดต่อศูนย์ช่วยเหลือตามข้อมูลท้ายเล่ม' }],
+              quickUrls: [{ name: 'หน้าร้านดิจิทัล', path: '/store', desc: 'ตรวจสอบและจัดการรายการสินค้า' }],
+              contactLines: spec.contactLines,
+              styleProfile,
+            });
+            return front + part1 + ch1 + ch2 + appendices;
+          },
+        },
+      ],
+    };
+
+    const captureRes = await runCapture(spec);
+    assert.equal(captureRes.overlapViolations.length, 0);
+
+    const buildResults = await buildManuals(spec, { preview: true, dpi: 110 });
+    assert.equal(buildResults.length, 1);
+    const manualRes = buildResults[0];
+    assert.equal(manualRes.styleProfile.preset, 'editorial-guidebook');
+
+    const p0 = manualRes.qa.issues.filter((i) => i.severity === 'P0');
+    assert.equal(p0.length, 0, `Expected 0 P0 issues in editorial-guidebook build, got: ${JSON.stringify(p0)}`);
+
+    // Expect cover + body + backCover >= 9 pages total
+    assert.ok(manualRes.qa.stats.totalPages >= 9, `Expected >= 9 pages with cover + body + backCover, got ${manualRes.qa.stats.totalPages}`);
+  } finally {
+    server.close();
+    await rm(tmpDir, { recursive: true, force: true });
   }
 });

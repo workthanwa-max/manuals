@@ -4,6 +4,8 @@
 
 ## จุดเด่นของชุดเครื่องมือนี้
 
+- **Reference-Driven Publication Styling (`reference-manuals/`):** วางไฟล์ตัวอย่างคู่มือที่ชอบ (PDF/PNG/Markdown) ลงในโฟลเดอร์ `reference-manuals/` แล้วรัน `inspect-ref` เพื่อให้ระบบและ AI ถอดโครงสร้าง Layout (ปกแบบ Split-Band, แถบ Brand Footer เต็มขอบล่าง, สารบัญเส้นคั่นคม, หน้าขึ้นบทแบบมี Lead Summary, ภาพไร้กรอบซ้อน, ตารางเปรียบเทียบแบบแบ่งสี และปกหลัง) มาประยุกต์กับระบบของคุณเองโดยไม่คัดลอกเนื้อหาหรือโลโก้บุคคลภายนอก
+- **Built-in Style Presets (`A4` & `A5`):** มาพร้อม `editorial-guidebook` (ระดับสื่อสิ่งพิมพ์เป็นค่าเริ่มต้นใหม่) และ `classic-formal` (มาตรฐาน ISO/ราชการเดิม) สลับได้ใน 1 บรรทัด
 - **Auto-Annotated Screenshots:** ใช้ Playwright ดึงพิกัดปุ่ม/ฟอร์มจาก DOM จริง แล้ววาดกรอบแดง + ตัวเลขขั้นตอน (`1 2 3`) พร้อมระบบกันป้ายทับซ้อนและตรวจ safe-area
 - **Mobile & Desktop Support:** รองรับทั้งหน้าจอมือถือแนวตั้ง (`390×844` แบบวางซ้าย-ขวา) และหน้าจอเว็บเดสก์ท็อป (`1280×800` แบบกรอบเบราว์เซอร์ด้านบน + ขั้นตอนด้านล่าง)
 - **Dual-URL & PDPA Scrubbing:** แปลง URL ท้องถิ่น (`localhost` / `127.0.0.1`) เป็นโดเมนจริงของระบบอัตโนมัติ พร้อมมาสก์เบอร์โทร/ชื่อทดสอบบน DOM ก่อนบันทึกภาพ
@@ -17,8 +19,13 @@
 ```text
 .
 ├── manual-config.md                         # ไฟล์ตั้งค่าแบบ Markdown สำหรับกรอกข้อมูลโปรเจกต์
+├── reference-manuals/                       # โฟลเดอร์วางตัวอย่างคู่มือที่ชอบ (PDF/PNG/MD) เพื่อใช้เป็นต้นแบบสไตล์
 ├── engine/                                  # Core Engine กลาง (ใช้ซ้ำข้ามโปรเจกต์)
-│   ├── cli.mjs                              # CLI: init, capture, build, audit, preview, all
+│   ├── cli.mjs                              # CLI: install, inspect-ref, init, capture, build, audit, preview, all
+│   ├── style-profile.mjs                    # Style Profile Schema + Presets (editorial-guidebook / classic-formal, A4/A5)
+│   ├── reference-inspector.mjs              # ตัวสแกน reference-manuals/ สกัดสัดส่วนหน้า ฟอนต์ สี และภาพตัวอย่าง PNG
+│   ├── cover-template.mjs                   # หน้าปกหลายรูปแบบ (editorial-split, minimal-band, classic-formal)
+│   ├── back-cover-template.mjs              # ปกหลังเต็มหน้าแบบแถบแบรนด์ (brand-bands)
 │   ├── config-loader.mjs                    # ตัวอ่านและแปลงค่าจาก manual-config.md
 │   ├── scaffolder.mjs                       # ตัวสร้างโครงสร้าง manual-spec/ อัตโนมัติ
 │   ├── capture-runner.mjs                   # Playwright capture + Dynamic Safe-Area + scrollToSelector + setup/cleanup
@@ -67,8 +74,9 @@ npx github:workthanwa-max/manuals install
 
 ### ขั้นตอนใช้งานหลังติดตั้ง
 
-1. กรอกข้อมูลโปรเจกต์ใน `manuals/manual-config.md` *(ฟอนต์ภาษาไทย `Sarabun` ถูกติดตั้งลง `manuals/assets/fonts/` ให้พร้อมใช้งานทันที)*
-2. สั่งสร้างโครงสร้าง `manuals/manual-spec/` อัตโนมัติ:
+1. *(ทางเลือกแนะนำ)* วางไฟล์ตัวอย่างคู่มือที่ชอบ (`.pdf`, `.png`, `.md`) ลงใน `manuals/reference-manuals/` แล้วรัน `npm run manual:inspect-ref` เพื่อให้ระบบและ AI ถอดสไตล์เป็น `manuals/manual-spec/style-profile.json`
+2. กรอกข้อมูลโปรเจกต์ใน `manuals/manual-config.md` *(ฟอนต์ภาษาไทย `Sarabun` ถูกติดตั้งลง `manuals/assets/fonts/` ให้พร้อมใช้งานทันที)*
+3. สั่งสร้างโครงสร้าง `manuals/manual-spec/` อัตโนมัติ:
 
 ```bash
 npm run manual:init

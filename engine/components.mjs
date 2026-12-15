@@ -1,6 +1,21 @@
 import { escapeHtml } from './layout-styles.mjs';
+import { resolveStyleProfile } from './style-profile.mjs';
 
-export function buildChapterBanner({ kicker, title }) {
+export function buildChapterBanner({ kicker, title, subtitle = '', leadSummary = '', styleProfile = null }) {
+  const profile = resolveStyleProfile(styleProfile, { defaultPreset: 'classic-formal' });
+  const isEditorial = profile.chapter.openerStyle === 'editorial-lead';
+
+  if (isEditorial) {
+    return `
+      <div class="chapter-banner is-editorial">
+        ${kicker ? `<p class="chapter-kicker">${escapeHtml(kicker)}</p>` : ''}
+        <h1 class="chapter-title">${escapeHtml(title)}</h1>
+        ${subtitle ? `<p class="chapter-subtitle">${escapeHtml(subtitle)}</p>` : ''}
+        ${leadSummary ? `<p class="chapter-lead">${escapeHtml(leadSummary)}</p>` : ''}
+      </div>
+    `;
+  }
+
   return `
     <div class="chapter-banner">
       ${kicker ? `<p class="chapter-kicker">${escapeHtml(kicker)}</p>` : ''}
@@ -9,19 +24,153 @@ export function buildChapterBanner({ kicker, title }) {
   `;
 }
 
-export function buildChapterSectionHtml({ id, kicker, title, bodyHtml = '', pageBreak = true }) {
+export function buildChapterSectionHtml({
+  id,
+  kicker,
+  title,
+  subtitle = '',
+  leadSummary = '',
+  bodyHtml = '',
+  pageBreak = true,
+  styleProfile = null,
+}) {
   const cls = pageBreak ? 'chapter-start' : 'no-page-break';
   const idAttr = id ? ` id="${escapeHtml(id)}"` : '';
   return `
     <section class="${cls}"${idAttr}>
-      ${buildChapterBanner({ kicker, title })}
+      ${buildChapterBanner({ kicker, title, subtitle, leadSummary, styleProfile })}
       ${bodyHtml}
     </section>
   `;
 }
 
 /**
+ * Renders a full-page editorial Part Divider (left accent swatch + bold/light display heading).
+ * Tagged with `data-part-divider="true"` so sparse-page QA treats it as an intentional divider page.
+ */
+export function buildPartDividerHtml({ id = '', kicker = '', title, subtitle = '', accentColor = '' }) {
+  const idAttr = id ? ` id="${escapeHtml(id)}"` : '';
+  const swatchStyle = accentColor ? ` style="background: ${escapeHtml(accentColor)};"` : '';
+  return `
+    <section class="part-divider" data-part-divider="true"${idAttr}>
+      <div class="part-divider-swatch"${swatchStyle}></div>
+      <div>
+        ${kicker ? `<p class="part-divider-kicker">${escapeHtml(kicker)}</p>` : ''}
+        <h1 class="part-divider-title">${escapeHtml(title)}</h1>
+        ${subtitle ? `<p class="part-divider-subtitle">${escapeHtml(subtitle)}</p>` : ''}
+      </div>
+    </section>
+  `;
+}
+
+/**
+ * Renders a color-coded Comparison / Role Matrix table (inspired by Office2016 GuideBook).
+ * `columns`: array of `{ label, color? }` (excluding the first feature column)
+ * `rows`: array of `{ feature, values: Array<boolean | string> }`
+ */
+export function buildComparisonMatrixHtml({
+  title = '',
+  subtitle = '',
+  featureColLabel = 'คุณลักษณะ / สิทธิ์การใช้งาน',
+  columns = [],
+  rows = [],
+  defaultHeaderColor = '#0F4C5C',
+}) {
+  const headerCells = [
+    `<th style="background: ${escapeHtml(defaultHeaderColor)}; width: 40%;">${escapeHtml(featureColLabel)}</th>`,
+    ...columns.map(
+      (col) =>
+        `<th style="background: ${escapeHtml(col.color || defaultHeaderColor)};">${escapeHtml(col.label)}</th>`
+    ),
+  ].join('');
+
+  const bodyRows = rows
+    .map((row) => {
+      const cells = (row.values || []).map((val) => {
+        if (val === true) return '<td><span class="matrix-dot" aria-label="Yes"></span></td>';
+        if (val === false || val === null || val === undefined || val === '') return '<td>—</td>';
+        return `<td>${escapeHtml(String(val))}</td>`;
+      });
+      return `<tr><td>${escapeHtml(row.feature)}</td>${cells.join('')}</tr>`;
+    })
+    .join('\n');
+
+  return `
+    <div class="comparison-matrix">
+      ${title ? `<h2 class="comparison-matrix-title">${escapeHtml(title)}</h2>` : ''}
+      ${subtitle ? `<p class="comparison-matrix-subtitle">${escapeHtml(subtitle)}</p>` : ''}
+      <table class="matrix-table">
+        <thead><tr>${headerCells}</tr></thead>
+        <tbody>${bodyRows}</tbody>
+      </table>
+    </div>
+  `;
+}
+
+function buildTocSectionHtml({ tocEntries, labels, profile, theme }) {
+  const isEditorialToc = profile.toc.style === 'editorial-ruled';
+  if (isEditorialToc) {
+    const accentPrimary = theme?.primary || '#0F4C5C';
+    const accentSecondary = theme?.accent || '#0E7490';
+    const accentSoft = theme?.border || '#CBD5E1';
+    const tocRows = tocEntries
+      .map((entry) => {
+        const isChapter = entry.level === 1;
+        const marker = isChapter
+          ? (profile.toc.showBulletSquare ? '<span class="toc-sq"></span>' : '')
+          : '<span class="toc-bullet"></span>';
+        return `
+        <div class="toc-row ${isChapter ? 'is-chapter' : 'is-section'}">
+          <span class="toc-label-wrap">${marker}<span class="toc-label">${escapeHtml(entry.label)}</span></span>
+          <span class="toc-page">${entry.page ?? '00'}</span>
+        </div>`;
+      })
+      .join('\n');
+
+    return `
+    <section class="chapter-start" id="toc">
+      <div class="toc-editorial-head">
+        <h1 class="toc-editorial-title">${escapeHtml(labels.tocTitleEditorial || labels.tocTitle)}</h1>
+        ${
+          profile.toc.showAccentStrip
+            ? `<div class="toc-accent-strip" aria-hidden="true">
+          <span style="background:${escapeHtml(accentPrimary)};"></span>
+          <span style="background:${escapeHtml(accentSecondary)};"></span>
+          <span style="background:${escapeHtml(accentSoft)};"></span>
+        </div>`
+            : ''
+        }
+      </div>
+      <div class="toc-list is-editorial">
+        ${tocRows}
+      </div>
+    </section>`;
+  }
+
+  const tocRows = tocEntries
+    .map(
+      (entry) => `
+      <div class="toc-row ${entry.level === 1 ? 'is-chapter' : 'is-section'}">
+        <span class="toc-label">${escapeHtml(entry.label)}</span>
+        <span class="toc-dots"></span>
+        <span class="toc-page">${entry.page ?? '00'}</span>
+      </div>`
+    )
+    .join('\n');
+
+  return `
+    <section class="chapter-start" id="toc">
+      ${buildChapterBanner({ kicker: labels.tocKicker, title: labels.tocTitle, styleProfile: profile })}
+      <div class="toc-list">
+        ${tocRows}
+      </div>
+    </section>`;
+}
+
+/**
  * Renders Document Control, Revision History, PDPA Notice, Preface, and Table of Contents.
+ * Supports both `full-iso` (3 separate front-matter pages) and `compact-colophon` (sleek
+ * 1-page Colophon & Reading Guide + Editorial Ruled TOC).
  */
 export function buildFrontMatterHtml({
   brand = {},
@@ -33,10 +182,14 @@ export function buildFrontMatterHtml({
   symbolsTable = [],
   beginnerTip = '',
   labels = {},
+  styleProfile = null,
+  theme = null,
 }) {
+  const profile = resolveStyleProfile(styleProfile, { defaultPreset: 'classic-formal' });
   const l = {
     docControlKicker: 'ข้อมูลควบคุมเอกสารและข้อกำหนดการใช้งาน',
     docControlTitle: 'รายละเอียดเอกสารและคำชี้แจงด้านข้อมูลส่วนบุคคล (PDPA)',
+    colophonTitle: 'ข้อมูลเอกสารและแนวทางการอ่านคู่มือ',
     topicCol: 'หัวข้อ',
     detailCol: 'รายละเอียด',
     docTitleLabel: 'ชื่อเอกสาร',
@@ -58,19 +211,9 @@ export function buildFrontMatterHtml({
     beginnerTipTitle: 'คำแนะนำสำหรับผู้เริ่มต้น:',
     tocKicker: 'สารบัญเนื้อหา',
     tocTitle: 'สารบัญ (Table of Contents)',
+    tocTitleEditorial: 'สารบัญ',
     ...labels,
   };
-
-  const tocRows = tocEntries
-    .map(
-      (entry) => `
-      <div class="toc-row ${entry.level === 1 ? 'is-chapter' : 'is-section'}">
-        <span class="toc-label">${escapeHtml(entry.label)}</span>
-        <span class="toc-dots"></span>
-        <span class="toc-page">${entry.page ?? '00'}</span>
-      </div>`
-    )
-    .join('\n');
 
   const revisionRows = revisionHistory
     .map(
@@ -86,9 +229,77 @@ export function buildFrontMatterHtml({
     )
     .join('\n');
 
+  const tocSection = buildTocSectionHtml({ tocEntries, labels: l, profile, theme });
+
+  if (profile.frontMatter.mode === 'compact-colophon') {
+    return `
+      <section id="doc-control" class="colophon-sheet">
+        ${buildChapterBanner({
+          kicker: l.docControlKicker,
+          title: l.colophonTitle,
+          leadSummary: prefaceIntro || '',
+          styleProfile: profile,
+        })}
+
+        <div class="colophon-grid">
+          <div class="colophon-block">
+            <h2 class="section-title">${escapeHtml(l.docControlTitle)}</h2>
+            <table class="doc-table">
+              <tbody>
+                <tr><td style="width:36%;"><strong>${escapeHtml(l.docTitleLabel)}</strong></td><td>${escapeHtml(meta.coverTitle)}${meta.coverSubtitle ? ` (${escapeHtml(meta.coverSubtitle)})` : ''}</td></tr>
+                <tr><td><strong>${escapeHtml(l.docCodeLabel)}</strong></td><td><code>${escapeHtml(meta.docCode || 'DOC-01')}</code> · <strong>${escapeHtml(meta.versionCode || meta.version || 'v1.0')}</strong></td></tr>
+                <tr><td><strong>${escapeHtml(l.publishedLabel)}</strong></td><td>${escapeHtml(meta.publishedDate || meta.date || '')}</td></tr>
+                ${brand.productionUrl ? `<tr><td><strong>${escapeHtml(l.urlLabel)}</strong></td><td><code>${escapeHtml(brand.productionUrl)}</code></td></tr>` : ''}
+                ${meta.targetAudience ? `<tr><td><strong>${escapeHtml(l.audienceLabel)}</strong></td><td>${escapeHtml(meta.targetAudience)}</td></tr>` : ''}
+                ${meta.viewportNote ? `<tr><td><strong>${escapeHtml(l.viewportLabel)}</strong></td><td>${escapeHtml(meta.viewportNote)}</td></tr>` : ''}
+              </tbody>
+            </table>
+          </div>
+
+          <div class="colophon-block" id="preface">
+            ${
+              symbolsTable.length > 0
+                ? `<h2 class="section-title">${escapeHtml(l.symbolsTitle)}</h2>
+            <table class="doc-table">
+              <tbody>${symbolRows}</tbody>
+            </table>`
+                : ''
+            }
+            ${
+              revisionHistory.length > 0
+                ? `<h2 class="section-title">${escapeHtml(l.revisionTitle)}</h2>
+            <table class="doc-table">
+              <thead><tr><th>${escapeHtml(l.versionCol)}</th><th>${escapeHtml(l.dateCol)}</th><th>${escapeHtml(l.summaryCol)}</th></tr></thead>
+              <tbody>${revisionRows}</tbody>
+            </table>`
+                : ''
+            }
+          </div>
+        </div>
+
+        ${
+          pdpaNotice
+            ? `<div class="callout callout-pdpa">
+          <strong>${escapeHtml(l.pdpaTitle)}</strong> ${pdpaNotice}
+        </div>`
+            : ''
+        }
+        ${
+          beginnerTip
+            ? `<div class="callout callout-tip">
+          <strong>${escapeHtml(l.beginnerTipTitle)}</strong> ${beginnerTip}
+        </div>`
+            : ''
+        }
+      </section>
+
+      ${tocSection}
+    `;
+  }
+
   return `
     <section id="doc-control">
-      ${buildChapterBanner({ kicker: l.docControlKicker, title: l.docControlTitle })}
+      ${buildChapterBanner({ kicker: l.docControlKicker, title: l.docControlTitle, styleProfile: profile })}
 
       <table class="doc-table">
         <thead>
@@ -134,7 +345,7 @@ export function buildFrontMatterHtml({
     </section>
 
     <section class="chapter-start" id="preface">
-      ${buildChapterBanner({ kicker: l.prefaceKicker, title: l.prefaceTitle })}
+      ${buildChapterBanner({ kicker: l.prefaceKicker, title: l.prefaceTitle, styleProfile: profile })}
       ${prefaceIntro ? `<p>${prefaceIntro}</p>` : ''}
 
       ${
@@ -162,12 +373,7 @@ export function buildFrontMatterHtml({
       }
     </section>
 
-    <section class="chapter-start" id="toc">
-      ${buildChapterBanner({ kicker: l.tocKicker, title: l.tocTitle })}
-      <div class="toc-list">
-        ${tocRows}
-      </div>
-    </section>
+    ${tocSection}
   `;
 }
 
@@ -175,15 +381,18 @@ export function buildFoundationChapterHtml({
   id = 'ch-1',
   kicker = 'บทที่ 1 · ความเข้าใจพื้นฐาน',
   title,
+  subtitle = '',
+  leadSummary = '',
   introHtml = '',
   diagramTitle = '',
   diagramSvg = '',
   benefitsTitle = '',
   benefitsHtml = '',
+  styleProfile = null,
 }) {
   return `
     <section class="chapter-start" id="${escapeHtml(id)}">
-      ${buildChapterBanner({ kicker, title })}
+      ${buildChapterBanner({ kicker, title, subtitle, leadSummary, styleProfile })}
       ${introHtml ? `<p>${introHtml}</p>` : ''}
       ${
         diagramSvg
@@ -206,11 +415,12 @@ export function buildGlossaryChapterHtml({
   title = 'คำศัพท์และสัญลักษณ์ที่ใช้บ่อยในระบบ',
   intro = 'ตารางด้านล่างนี้รวบรวมคำศัพท์ที่พบบ่อยบนหน้าจอ เพื่อให้ใช้งานร่วมกันได้อย่างถูกต้องและตรงกันทุกฝ่าย',
   items = [],
+  styleProfile = null,
 }) {
   return `
     <section class="chapter-start" id="${escapeHtml(id)}">
-      ${buildChapterBanner({ kicker, title })}
-      ${intro ? `<p>${escapeHtml(intro)}</p>` : ''}
+      ${buildChapterBanner({ kicker, title, leadSummary: styleProfile ? intro : '', styleProfile })}
+      ${!styleProfile && intro ? `<p>${escapeHtml(intro)}</p>` : ''}
       <div class="glossary-grid">
         ${items
           .map(
@@ -259,6 +469,7 @@ export function buildAppendicesHtml({
   contactTitle = 'ช่องทางติดต่อผู้ดูแลระบบ',
   contactLines = [],
   labels = {},
+  styleProfile = null,
 }) {
   const baseUrl = (brand.productionUrl || '').replace(/\/$/, '');
   const l = {
@@ -318,12 +529,12 @@ export function buildAppendicesHtml({
 
   return `
     <section class="chapter-start" id="app-a">
-      ${buildChapterBanner({ kicker: l.faqKicker, title: l.faqTitle })}
+      ${buildChapterBanner({ kicker: l.faqKicker, title: l.faqTitle, styleProfile })}
       ${faqHtml}
     </section>
 
     <section class="chapter-start" id="app-b">
-      ${buildChapterBanner({ kicker: l.urlsKicker, title: l.urlsTitle })}
+      ${buildChapterBanner({ kicker: l.urlsKicker, title: l.urlsTitle, styleProfile })}
       ${l.urlsIntro ? `<p>${escapeHtml(l.urlsIntro)}</p>` : ''}
       <table class="doc-table allow-break url-table">
         <thead>
@@ -336,7 +547,7 @@ export function buildAppendicesHtml({
     </section>
 
     <section class="chapter-start" id="app-c">
-      ${buildChapterBanner({ kicker: l.secKicker, title: l.secTitle })}
+      ${buildChapterBanner({ kicker: l.secKicker, title: l.secTitle, styleProfile })}
       <h2 class="section-title">${escapeHtml(l.secHeading)}</h2>
       <ul class="clean-list">
         ${rulesHtml}

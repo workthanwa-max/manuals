@@ -319,6 +319,8 @@ export async function auditBodyDom(page, tocTemplate = [], options = {}) {
  */
 export function auditFinalPdf(pdfPath, tocWithPages = [], options = {}) {
   const allowLocalhost = Boolean(options.allowLocalhost);
+  const hasBackCover = Boolean(options.hasBackCover);
+  const styleProfile = options.styleProfile || null;
   const txt = execFileSync('pdftotext', [pdfPath, '-'], { encoding: 'utf8' });
   const rawPages = txt.split('\f');
   // pdftotext appends a trailing empty segment after the last form-feed
@@ -381,7 +383,7 @@ export function auditFinalPdf(pdfPath, tocWithPages = [], options = {}) {
   }
 
   // Verify TOC page numbers against final PDF body pages (body page N = final PDF page N + 1 due to cover)
-  const bodyPages = pages.slice(1);
+  const bodyPages = hasBackCover && pages.length > 2 ? pages.slice(1, -1) : pages.slice(1);
   for (const entry of tocWithPages) {
     if (typeof entry.page !== 'number') continue;
     const bodyPageText = (bodyPages[entry.page - 1] || '').replace(/\s+/g, ' ');
@@ -405,23 +407,36 @@ export function auditFinalPdf(pdfPath, tocWithPages = [], options = {}) {
     }
   }
 
-  // Sparse-page density check (P1 Warning): detect chapter openings or tails using < 25% of printable A4 height
+  // Sparse-page density check (P1 Warning): detect chapter openings or tails using < 25% of printable page height
   const checkSparsePages = options.checkSparsePages !== false;
   const sparseThreshold = options.sparsePageThreshold ?? DEFAULT_SPARSE_PAGE_THRESHOLD;
+  const isBrandBandFooter = styleProfile?.chrome?.footerStyle === 'brand-band';
+  const isNoHeader = styleProfile?.chrome?.headerStyle === 'none';
+  const skipSparseBodyPages = new Set(
+    tocWithPages.filter((e) => e.isPartDivider && typeof e.page === 'number').map((e) => e.page)
+  );
   let pageContentRatios = null;
   let sparsePageCount = 0;
 
   if (checkSparsePages && pages.length > 1) {
     try {
-      pageContentRatios = measurePageContentRatios(pdfPath, options);
-      for (let idx = 1; idx < pageContentRatios.length; idx++) {
+      pageContentRatios = measurePageContentRatios(pdfPath, {
+        ...options,
+        topMarginRatio: options.topMarginRatio ?? (isNoHeader ? 0.05 : 0.08),
+        bottomMarginRatio: options.bottomMarginRatio ?? (isBrandBandFooter ? 0.12 : 0.08),
+      });
+      const lastBodyIdx = hasBackCover && pageContentRatios.length > 2
+        ? pageContentRatios.length - 1
+        : pageContentRatios.length;
+      for (let idx = 1; idx < lastBodyIdx; idx++) {
+        if (skipSparseBodyPages.has(idx)) continue;
         const ratio = pageContentRatios[idx];
         if (ratio > 0 && ratio < sparseThreshold) {
           sparsePageCount++;
           issues.push({
             severity: 'P1',
             code: 'PDF_SPARSE_PAGE',
-            detail: `Body page ${idx} (PDF page ${idx + 1}) occupies only ${Math.round(ratio * 100)}% of printable A4 height (< ${Math.round(sparseThreshold * 100)}% threshold); check for sparse chapter opening or pushed screen card.`,
+            detail: `Body page ${idx} (PDF page ${idx + 1}) occupies only ${Math.round(ratio * 100)}% of printable page height (< ${Math.round(sparseThreshold * 100)}% threshold); check for sparse chapter opening or pushed screen card.`,
           });
         }
       }

@@ -5,17 +5,31 @@ import path from 'node:path';
 import test from 'node:test';
 import {
   GOOGLE_SARABUN_SIZE_ADJUST,
+  buildBackCoverHtml,
+  buildComparisonMatrixHtml,
+  buildCoverHtml,
   buildDocumentCss,
+  buildFrontMatterHtml,
+  buildPartDividerHtml,
   buildPlaceholderSvg,
   computeAnnotationLayout,
   computePgmContentRatio,
   createMockToolkit,
   fontFaceCss,
+  inspectReferenceDirectory,
+  installIntoProject,
   isGoogleSarabunFontPath,
   loadEmbeddedAssets,
+  parseManualConfigMd,
+  parsePdfFontsOutput,
+  parsePdfInfoOutput,
+  parsePpmP6,
   relativeIso,
   renderScreenBlock,
+  resolveStyleProfile,
   resolveTocPagesFromText,
+  sampleDominantBrandColor,
+  selectSamplePages,
 } from '../engine/index.mjs';
 
 const REPO_FONTS_DIR = path.resolve(import.meta.dirname, '..', 'assets', 'fonts');
@@ -277,4 +291,96 @@ test('Issue 7: mock-fixtures toolkit handles method filtering, JSON handlers, an
   assert.equal(imgPayload.status, 200);
   assert.match(imgPayload.contentType, /image\/svg\+xml/);
   assert.match(imgPayload.body.toString('utf8'), /Item A/);
+});
+
+test('Style Profile: resolves editorial-guidebook & classic-formal presets, A5 scaling, and renders new publication templates', () => {
+  const editorial = resolveStyleProfile('editorial-guidebook');
+  assert.equal(editorial.preset, 'editorial-guidebook');
+  assert.equal(editorial.cover.variant, 'editorial-split');
+  assert.equal(editorial.chrome.footerStyle, 'brand-band');
+  assert.equal(editorial.toc.style, 'editorial-ruled');
+  assert.equal(editorial.frontMatter.mode, 'compact-colophon');
+  assert.equal(editorial.backCover.enabled, true);
+
+  const a5Editorial = resolveStyleProfile({ preset: 'editorial-guidebook', page: { format: 'A5' } });
+  assert.equal(a5Editorial.page.format, 'A5');
+  assert.equal(a5Editorial.page.margins.bottom, '20mm');
+
+  const theme = { primary: '#0F4C5C', accent: '#0E7490', soft: '#F0F9FA', border: '#BAE6FD', phoneBorder: '#94A3B8' };
+  const coverHtml = buildCoverHtml({}, {}, { coverTitle: 'System Guide', roleBadge: 'Admin', version: 'v2.0' }, theme, { name: 'Acme Portal', productionUrl: 'https://acme.invalid' }, { styleProfile: editorial });
+  assert.match(coverHtml, /cover-sidebar/);
+  assert.match(coverHtml, /Acme Portal/);
+
+  const backHtml = buildBackCoverHtml({}, {}, { coverTitle: 'System Guide', docCode: 'MAN-01' }, theme, { name: 'Acme Portal' }, { styleProfile: editorial, contactLines: [{ label: 'Phone', value: '02-000-0000' }] });
+  assert.match(backHtml, /back-wrap/);
+  assert.match(backHtml, /02-000-0000/);
+
+  const frontHtml = buildFrontMatterHtml({
+    brand: { name: 'Acme Portal', productionUrl: 'https://acme.invalid' },
+    meta: { coverTitle: 'System Guide', docCode: 'MAN-01', versionCode: 'v2.0' },
+    tocEntries: [{ id: 'ch-1', label: 'Chapter 1', level: 1, page: 3 }],
+    styleProfile: editorial,
+    theme,
+  });
+  assert.match(frontHtml, /colophon-sheet/);
+  assert.match(frontHtml, /toc-list is-editorial/);
+  assert.match(frontHtml, /toc-sq/);
+
+  const partHtml = buildPartDividerHtml({ id: 'part-1', kicker: 'PART 01', title: 'Core Modules', subtitle: 'Daily Operations' });
+  assert.match(partHtml, /data-part-divider="true"/);
+
+  const matrixHtml = buildComparisonMatrixHtml({
+    title: 'Role Permissions',
+    columns: [{ label: 'User', color: '#059669' }, { label: 'Admin', color: '#0F4C5C' }],
+    rows: [{ feature: 'Approve Orders', values: [false, true] }],
+  });
+  assert.match(matrixHtml, /matrix-table/);
+  assert.match(matrixHtml, /matrix-dot/);
+
+  const parsedCfg = parseManualConfigMd('- style_preset = editorial-guidebook\n- page_size = A5\n- back_cover = false\n');
+  assert.equal(parsedCfg.styleProfile.preset, 'editorial-guidebook');
+  assert.equal(parsedCfg.styleProfile.page.format, 'A5');
+  assert.equal(parsedCfg.styleProfile.backCover.enabled, false);
+});
+
+test('Reference Inspector & Installer: parses pdfinfo/pdffonts/PPM signals and scaffolds reference-manuals on install', async () => {
+  const info = parsePdfInfoOutput('Pages: 86\nPage size: 411.12 x 595.2 pts\nCreator: Adobe\n');
+  assert.equal(info.pages, 86);
+  assert.equal(info.inferredFormat, 'A5');
+
+  const fonts = parsePdfFontsOutput('name type\n---- ----\nSYUYYE+SegoePro CID\nAFGXLN+THSarabunNew CID\nSYUYYE+SegoePro TrueType\n');
+  assert.deepEqual(fonts, ['SegoePro', 'THSarabunNew']);
+
+  const picks = selectSamplePages(86, 4, 8);
+  assert.equal(picks[0], 1);
+  assert.ok(picks.includes(4));
+  assert.equal(picks[picks.length - 1], 86);
+
+  // Synthetic P6 PPM (20x20) filled with orange #F1511B
+  const ppmHeader = Buffer.from('P6\n20 20\n255\n', 'ascii');
+  const ppmPixels = Buffer.alloc(20 * 20 * 3);
+  for (let i = 0; i < 20 * 20; i++) {
+    ppmPixels[i * 3] = 241;
+    ppmPixels[i * 3 + 1] = 81;
+    ppmPixels[i * 3 + 2] = 27;
+  }
+  const ppm = parsePpmP6(Buffer.concat([ppmHeader, ppmPixels]));
+  const dominant = sampleDominantBrandColor(ppm);
+  assert.equal(dominant.color, '#F1511B');
+  assert.equal(dominant.coverage, 1);
+
+  // Empty reference-manuals directory should return found: false cleanly
+  const tmpProject = await mkdtemp(path.join(os.tmpdir(), 'manual-install-test-'));
+  try {
+    await writeFile(path.join(tmpProject, 'package.json'), JSON.stringify({ name: 'test-app', scripts: {} }), 'utf8');
+    const inst = await installIntoProject({ projectRoot: tmpProject, dir: 'manuals' });
+    assert.ok(inst.referenceDir.endsWith(path.join('manuals', 'reference-manuals')));
+    assert.ok(inst.addedScripts.includes('manual:inspect-ref'));
+
+    const emptyScan = await inspectReferenceDirectory({ referenceDir: inst.referenceDir, outDir: path.join(tmpProject, '.tmp-ref') });
+    assert.equal(emptyScan.found, false);
+    assert.equal(emptyScan.suggestedStyleProfile.preset, 'editorial-guidebook');
+  } finally {
+    await rm(tmpProject, { recursive: true, force: true });
+  }
 });

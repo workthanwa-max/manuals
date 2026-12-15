@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { resolveStyleProfile } from './style-profile.mjs';
 
 /**
  * Mixes a #RRGGBB hex color toward white (#FFFFFF) by `ratio` (0..1)
@@ -246,6 +247,20 @@ export function parseManualConfigMd(markdownText) {
     });
   }
 
+  const stylePresetRaw = (kv.style_preset || 'editorial-guidebook').trim().toLowerCase();
+  const pageSizeRaw = (kv.page_size || 'A4').trim().toUpperCase();
+  const colorModeRaw = (kv.color_mode || 'brand').trim().toLowerCase();
+  const hasBackCoverKey = Object.prototype.hasOwnProperty.call(kv, 'back_cover') && kv.back_cover !== '';
+  const styleProfile = resolveStyleProfile(
+    {
+      preset: stylePresetRaw,
+      colorMode: colorModeRaw,
+      page: { format: pageSizeRaw },
+      ...(hasBackCoverKey ? { backCover: { enabled: parseBool(kv.back_cover, true) } } : {}),
+    },
+    { defaultPreset: 'editorial-guidebook' }
+  );
+
   return {
     brand: {
       name: brandName,
@@ -259,6 +274,9 @@ export function parseManualConfigMd(markdownText) {
       logoPngPath: kv.logo_png || '',
       logoSvgPath: kv.logo_svg || '',
     },
+    styleProfile,
+    styleProfilePath: kv.style_profile || '',
+    referenceDir: kv.reference_dir || 'reference-manuals',
     language,
     fontFamily: kv.font_family || 'TH Sarabun New',
     docCodePrefix: kv.doc_code_prefix || 'MAN-APP',

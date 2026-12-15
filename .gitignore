@@ -14,8 +14,13 @@ playwright/.cache/
 /preview-pages/
 *.pdf
 
+# User-provided reference manuals (avoid committing third-party/proprietary samples)
+/reference-manuals/*
+!/reference-manuals/README.md
+
 # Local scratch and verification output
 /.tmp-verify/
+/.tmp-ref-inspect/
 /tmp/
 
 # Unlicensed/custom font files are ignored; bundled Sarabun (SIL OFL 1.1) is tracked

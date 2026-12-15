@@ -89,6 +89,24 @@ export async function installIntoProject({
     }
   }
 
+  // 3b. Prepare reference-manuals drop-in folder for Reference-Driven Style Intake
+  const targetReferenceDir = path.join(resolvedTargetDir, 'reference-manuals');
+  await mkdir(targetReferenceDir, { recursive: true });
+  const sourceRefReadme = path.join(SOURCE_ROOT, 'reference-manuals', 'README.md');
+  const targetRefReadme = path.join(targetReferenceDir, 'README.md');
+  if (!existsSync(targetRefReadme) || force) {
+    if (existsSync(sourceRefReadme)) {
+      await copyFile(sourceRefReadme, targetRefReadme);
+    } else {
+      await writeFile(
+        targetRefReadme,
+        '# Reference Manuals\n\nPlace sample PDF / PNG / Markdown manuals here to guide the layout & style of your generated manual.\n',
+        'utf8'
+      );
+    }
+    copiedFiles.push(targetRefReadme);
+  }
+
   // 4. Copy Antigravity AI skill into <projectRoot>/.agents/skills/visual-user-manual
   let skillDir = null;
   if (includeSkill && existsSync(sourceSkillDir)) {
@@ -116,8 +134,11 @@ export async function installIntoProject({
     const specDirRel = `${prefix}manual-spec`;
     const specEntryRel = `${specDirRel}/index.mjs`;
 
+    const refDirRel = `${prefix}reference-manuals`;
+
     const desiredScripts = {
       manual: `node ${cliRel}`,
+      'manual:inspect-ref': `node ${cliRel} inspect-ref --dir ${refDirRel}`,
       'manual:init': `node ${cliRel} init --config ${configRel} --out ${specDirRel}`,
       'manual:capture': `node ${cliRel} capture --spec ${specEntryRel}`,
       'manual:build': `node ${cliRel} build --spec ${specEntryRel} --preview`,
@@ -144,6 +165,7 @@ export async function installIntoProject({
     configCopied,
     fontsDir: targetFontsDir,
     copiedFontCount,
+    referenceDir: targetReferenceDir,
     skillDir,
     addedScripts,
     copiedFiles,

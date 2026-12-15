@@ -4,6 +4,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   buildManuals,
+  inspectReferenceDirectory,
   installIntoProject,
   loadManualConfigMd,
   renderPreviewPages,
@@ -42,13 +43,14 @@ async function loadSpec(specArg) {
 
 function printUsage() {
   console.log(`Usage:
-  node engine/cli.mjs install [--dir ./manuals] [--no-skill] [--no-scripts] [--force]
-  node engine/cli.mjs init    --config <manual-config.md> [--out ./manual-spec] [--force]
-  node engine/cli.mjs capture --spec <path> [--only <flowKey>] [--out-dir <dir>] [--base-url <url>] [--audit-report <path>] [--no-strict] [--playwright-path <path>]
-  node engine/cli.mjs build   --spec <path> [--only <manualName>] [--out-dir <dir>] [--captures-root <dir>] [--manifest <path>] [--qa-report <path>] [--no-strict] [--preview] [--preview-dir <dir>] [--dpi 150] [--playwright-path <path>]
-  node engine/cli.mjs audit   --manifest <path> [--out <path>]
-  node engine/cli.mjs preview --pdf <path> --out <dir> [--dpi 150]
-  node engine/cli.mjs all     --spec <path> [--only <name>] [--out-dir <dir>] [--audit-report <path>] [--qa-report <path>] [--no-strict] [--preview] [--preview-dir <dir>] [--dpi 150] [--playwright-path <path>]`);
+  node engine/cli.mjs install     [--dir ./manuals] [--no-skill] [--no-scripts] [--force]
+  node engine/cli.mjs inspect-ref [--dir ./reference-manuals] [--out ./.tmp-ref-inspect] [--dpi 110] [--max-pages 8]
+  node engine/cli.mjs init        --config <manual-config.md> [--out ./manual-spec] [--force]
+  node engine/cli.mjs capture     --spec <path> [--only <flowKey>] [--out-dir <dir>] [--base-url <url>] [--audit-report <path>] [--no-strict] [--playwright-path <path>]
+  node engine/cli.mjs build       --spec <path> [--only <manualName>] [--style <preset|json>] [--out-dir <dir>] [--captures-root <dir>] [--manifest <path>] [--qa-report <path>] [--no-strict] [--preview] [--preview-dir <dir>] [--dpi 150] [--playwright-path <path>]
+  node engine/cli.mjs audit       --manifest <path> [--out <path>]
+  node engine/cli.mjs preview     --pdf <path> --out <dir> [--dpi 150]
+  node engine/cli.mjs all         --spec <path> [--only <name>] [--style <preset|json>] [--out-dir <dir>] [--audit-report <path>] [--qa-report <path>] [--no-strict] [--preview] [--preview-dir <dir>] [--dpi 150] [--playwright-path <path>]`);
 }
 
 async function main() {
@@ -80,12 +82,16 @@ async function main() {
     } else {
       console.log(`  - Fonts:  place licensed .ttf font files into ${path.relative(process.cwd(), res.fontsDir)}`);
     }
+    if (res.referenceDir) {
+      console.log(`  - Reference samples folder: ${path.relative(process.cwd(), res.referenceDir)} (drop favorite PDF/PNG manuals here!)`);
+    }
     if (res.addedScripts.length > 0) {
       console.log(`  - package.json scripts added: ${res.addedScripts.join(', ')}`);
       console.log('\nNext steps:');
-      console.log(`  1. Edit ${path.relative(process.cwd(), res.configPath)}`);
-      console.log('  2. npm run manual:init');
-      console.log('  3. npm run manual:all');
+      console.log(`  1. (Optional) Drop sample manuals into ${path.relative(process.cwd(), res.referenceDir)} and run: npm run manual:inspect-ref`);
+      console.log(`  2. Edit ${path.relative(process.cwd(), res.configPath)}`);
+      console.log('  3. npm run manual:init');
+      console.log('  4. npm run manual:all');
     } else {
       const cliRel = path.relative(process.cwd(), path.join(res.engineDir, 'cli.mjs'));
       const cfgRel = path.relative(process.cwd(), res.configPath);
@@ -95,6 +101,26 @@ async function main() {
       console.log(`  2. node ${cliRel} init --config ${cfgRel} --out ${specRel}`);
       console.log(`  3. node ${cliRel} all --spec ${path.join(specRel, 'index.mjs')} --preview`);
     }
+    return;
+  }
+
+  if (command === 'inspect-ref') {
+    const res = await inspectReferenceDirectory({
+      referenceDir: typeof flags.dir === 'string' ? flags.dir : 'reference-manuals',
+      outDir: typeof flags.out === 'string' ? flags.out : '.tmp-ref-inspect',
+      dpi: flags.dpi ? Number(flags.dpi) : 110,
+      maxSamplePages: flags['max-pages'] ? Number(flags['max-pages']) : 8,
+    });
+    if (!res.found) {
+      console.log(`No reference manual files found in: ${res.referenceDir}`);
+      console.log('Drop .pdf, .png, .jpg, or .md sample manuals there and re-run inspect-ref.');
+      return;
+    }
+    console.log(`Inspected reference manuals in: ${res.referenceDir}`);
+    console.log(`  - PDFs: ${res.pdfs.length}, Images: ${res.images.length}, Docs: ${res.docs.length}`);
+    console.log(`  - Suggested preset: ${res.suggestedStyleProfile?.preset}`);
+    console.log(`  - Analysis JSON:    ${res.jsonPath}`);
+    console.log(`  - Summary Markdown: ${res.summaryPath}`);
     return;
   }
 
@@ -141,6 +167,8 @@ async function main() {
   }
 
   const { spec, resolved } = await loadSpec(flags.spec);
+  const styleFlag = typeof flags.style === 'string' ? flags.style.trim() : '';
+  const styleIsJsonFile = styleFlag && styleFlag.toLowerCase().endsWith('.json');
   const commonOpts = {
     only: flags.only ? String(flags.only).split(',').map((s) => s.trim()).filter(Boolean) : undefined,
     outDir: flags['out-dir'] ? path.resolve(flags['out-dir']) : undefined,
@@ -148,6 +176,8 @@ async function main() {
     manifestPath: flags.manifest ? path.resolve(flags.manifest) : undefined,
     auditReportPath: flags['audit-report'] ? path.resolve(flags['audit-report']) : undefined,
     qaReportPath: flags['qa-report'] ? path.resolve(flags['qa-report']) : undefined,
+    styleProfile: styleFlag && !styleIsJsonFile ? styleFlag : undefined,
+    styleProfilePath: styleIsJsonFile ? path.resolve(styleFlag) : undefined,
     strict: !flags['no-strict'],
     baseUrl: flags['base-url'],
     playwrightPath: flags['playwright-path'],

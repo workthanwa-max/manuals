@@ -83,6 +83,10 @@ export const CAPTURE_CONFIG = {
 
 export const CONTACT_LINES = ${JSON.stringify(config.contactLines, null, 2)};
 
+export const STYLE_PROFILE = ${JSON.stringify(config.styleProfile || { preset: 'editorial-guidebook' }, null, 2)};
+
+export const REFERENCE_DIR = ${makeRootExpr(config.referenceDir || 'reference-manuals')};
+
 export const WORKFLOW_NOTES = ${JSON.stringify(config.notes, null, 2)};
 
 export const PLAYWRIGHT_PATH = ${JSON.stringify(config.playwrightPath || '')};
@@ -196,9 +200,12 @@ import {
   ASSET_CONFIG,
   BRAND,
   CAPTURE_CONFIG,
+  CONTACT_LINES,
   OUT_DIR,
   PLAYWRIGHT_PATH,
+  REFERENCE_DIR,
   ROOT_DIR,
+  STYLE_PROFILE,
 } from './config.mjs';
 import { ${flowImports} } from './flows.mjs';
 ${contentImports}
@@ -213,6 +220,10 @@ export default {
   playwrightPath: PLAYWRIGHT_PATH || undefined,
   brand: BRAND,
   assets: ASSET_CONFIG,
+  styleProfile: STYLE_PROFILE,
+  styleProfilePath: path.join(SPEC_DIR, 'style-profile.json'),
+  referenceDir: REFERENCE_DIR,
+  contactLines: CONTACT_LINES,
   fontFamily: ${JSON.stringify(config.fontFamily)},
   lang: ${JSON.stringify(config.language)},
   capture: {

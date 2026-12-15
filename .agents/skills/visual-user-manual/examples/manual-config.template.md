@@ -23,8 +23,14 @@
 
 ---
 
-## 2. Document & Typography (ตั้งค่าเอกสารและฟอนต์)
+## 2. Document, Style & Typography (ตั้งค่าสไตล์เอกสาร ขนาดหน้า และฟอนต์)
 
+- `style_preset` = editorial-guidebook
+- `style_profile` =
+- `reference_dir` = reference-manuals
+- `page_size` = A4
+- `color_mode` = brand
+- `back_cover` = true
 - `language` = th
 - `font_family` = TH Sarabun New
 - `fonts_dir` = assets/fonts

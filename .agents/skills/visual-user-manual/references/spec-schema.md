@@ -18,7 +18,7 @@ node engine/cli.mjs init --config ./manual-config.md --out ./manual-spec [--forc
   - `lang` → `language`
   - `font` → `font_family`
 - **Brand & URLs:** `brand_name`, `brand_tagline`, `eyebrow`, `production_url`, `local_url`, `url_caption`, `logo_png`, `logo_svg`
-- **Document & Typography:** `language` (`th` | `en`), `font_family`, `fonts_dir`, `doc_code_prefix`, `version`, `version_label`, `date`, `output_dir`, `playwright_path`
+- **Document, Style & Typography:** `style_preset` (`editorial-guidebook` | `classic-formal`), `style_profile` (optional JSON path), `reference_dir` (default `reference-manuals`), `page_size` (`A4` | `A5`), `color_mode` (`brand` | `reference`), `back_cover` (`true` | `false`), `language` (`th` | `en`), `font_family`, `fonts_dir`, `doc_code_prefix`, `version`, `version_label`, `date`, `output_dir`, `playwright_path`
 - **Capture & Audit:** `default_layout` (`auto` | `mobile` | `desktop`), `default_viewport` (`390x844`), `safe_area_top`, `safe_area_bottom`, `device_scale_factor`, `auto_url_hygiene`, `strict_overlap_gate`, `write_audit_report`, `bottom_nav_selector`, `preview_dpi`
 - **Workflow Notes:** `db_cleanup_note`, `pdpa_db_check_note`, `special_instructions`
 
@@ -116,19 +116,18 @@ Each item in `spec.capture.flows`:
 
 ---
 
-## 3. Content Helpers (`engine/components.mjs` & `engine/layout-styles.mjs`)
+## 3. Content Helpers & Style Profiles (`engine/style-profile.mjs`, `engine/components.mjs`, `engine/layout-styles.mjs`)
 
-- `renderScreenBlock(screen, manifestMap, theme, { capturesRoot, viewport, layout, fontFamily, labels, maxBoxes, showAnnotationLegend, annotationPad })`
-  - `layout`: `'auto'` (default), `'mobile'` (side-by-side phone frame), or `'desktop'` (stacked browser frame + 2-column steps).
-  - `showAnnotationLegend`: defaults to `false` (numbered `.step-badge` circles default to red `#DC2626` to match the red screenshot callouts directly and keep chapter openings compact).
-  - Smart padding (`basePad = 6 * scale`, auto-shrinking only sides facing neighboring boxes) and 4-corner scored badge collision avoidance (checking both placed badges and all other box rectangles) are enabled automatically via `computeAnnotationLayout`.
-  - Google Sarabun (`Sarabun-*.ttf`) automatically receives `size-adjust: 74%` in `@font-face` so 16pt layouts match `TH Sarabun New` metrics (override via `assets.fontSizeAdjust`).
-  - `screen`: `{ id, captureFile, title, displayUrl, caption, summary, steps: [{ title, detail }], tip?, warning?, overrideBoxes?, layout?, viewport?, showAnnotationLegend? }`
-- `buildFrontMatterHtml({ brand, meta, tocEntries, revisionHistory, pdpaNotice, prefaceIntro, symbolsTable, beginnerTip, labels })`
-- `buildFoundationChapterHtml({ id, kicker, title, introHtml, diagramTitle, diagramSvg, benefitsTitle, benefitsHtml })`
-- `buildGlossaryChapterHtml({ id, kicker, title, intro, items })`
-- `buildLoginIntroHtml({ productionUrl, loginPath, title, roleAccountHint, roleSubtitle, tips })`
-- `buildAppendicesHtml({ brand, faqs, quickUrls, securityRules, contactTitle, contactLines, labels })`
+- `resolveStyleProfile(input)` & `loadStyleProfileFile(path)`: Resolves built-in presets (`editorial-guidebook`, `classic-formal`) or project-specific `manual-spec/style-profile.json` generated from `reference-manuals/`.
+  - Build resolution priority: CLI `--style` > `manual-spec/style-profile.json` > `spec.styleProfile` > legacy `classic-formal`.
+- `renderScreenBlock(screen, manifestMap, theme, { capturesRoot, viewport, layout, fontFamily, labels, maxBoxes, showAnnotationLegend, annotationPad, styleProfile })`
+  - Supports both `editorial-clean` (frameless thin-bordered shots, subtle URL bar) and `classic-boxed` cards.
+- `renderEditorialFlow(items, manifestMap, theme, options)`: 2-column magazine/guidebook editorial flow pairing narrative prose with crisp annotated screenshots.
+- `buildCoverHtml(...)` & `buildBackCoverHtml(...)`: Supports `editorial-split`, `minimal-band`, and `classic-formal` covers plus full-bleed `brand-bands` back cover.
+- `buildPartDividerHtml({ id, kicker, title, subtitle, accentColor })`: Full-page editorial section divider (tagged `data-part-divider="true"` for sparse-page QA).
+- `buildComparisonMatrixHtml({ title, subtitle, featureColLabel, columns, rows })`: Color-coded Role/Feature comparison matrix.
+- `buildFrontMatterHtml({ brand, meta, tocEntries, revisionHistory, pdpaNotice, prefaceIntro, symbolsTable, beginnerTip, labels, styleProfile, theme })`: Supports both `compact-colophon` + `editorial-ruled` TOC and `full-iso` + `classic-dotted` TOC.
+- `buildFoundationChapterHtml(...)`, `buildGlossaryChapterHtml(...)`, `buildLoginIntroHtml(...)`, `buildAppendicesHtml(...)`
 
 ---
 
@@ -144,6 +143,9 @@ Each item in `spec.capture.flows`:
 ## 5. CLI Flags (`engine/cli.mjs`)
 
 ```bash
+# Inspect user-provided reference manuals in reference-manuals/
+node engine/cli.mjs inspect-ref [--dir ./reference-manuals] [--out ./.tmp-ref-inspect] [--dpi 110] [--max-pages 8]
+
 # Scaffold manual-spec/ from manual-config.md
 node engine/cli.mjs init --config ./manual-config.md --out ./manual-spec [--force]
 
@@ -151,7 +153,7 @@ node engine/cli.mjs init --config ./manual-config.md --out ./manual-spec [--forc
 node engine/cli.mjs capture --spec ./manual-spec/index.mjs [--only flow1,flow2] [--out-dir ./out] [--base-url http://localhost:3000] [--audit-report ./reports/ui-audit-report.md] [--playwright-path /path/to/playwright]
 
 # Build PDFs (and optional PNG previews)
-node engine/cli.mjs build --spec ./manual-spec/index.mjs [--only manual1] [--out-dir ./out] [--captures-root ./] [--manifest ./annotations-manifest.json] [--preview] [--preview-dir ./preview-pages] [--dpi 150] [--playwright-path /path/to/playwright]
+node engine/cli.mjs build --spec ./manual-spec/index.mjs [--only manual1] [--style editorial-guidebook|classic-formal|./style-profile.json] [--out-dir ./out] [--captures-root ./] [--manifest ./annotations-manifest.json] [--preview] [--preview-dir ./preview-pages] [--dpi 150] [--playwright-path /path/to/playwright]
 
 # Generate UI & PDPA audit report from an existing manifest
 node engine/cli.mjs audit --manifest ./annotations-manifest.json [--out ./reports/ui-audit-report.md]
