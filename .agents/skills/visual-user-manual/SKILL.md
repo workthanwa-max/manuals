@@ -28,7 +28,7 @@ Every manual build is governed by **strict P0 Hard-Stop Rules**. Both the automa
    - The AI **MUST** visually inspect the rendered `preview-pages/<manual>/page-*.png` images (at minimum: Cover Page, TOC Page, every Chapter start page, and every Screen card page) before reporting completion. **NEVER** claim a manual is ready without inspecting rendered PNGs.
 2. **Formal Publication Styling Only (Anti-Slop Layout Rules):**
    - **NEVER** use thick single-side left accent bars (`border-left: >= 4px`) on cover pages or chapter banners.
-   - **NEVER** use rounded pill badges (`border-radius: 999px`) for formal role labels on the cover — use sharp bordered labels (`border-radius: 4px`).
+   - **NEVER** render a floating role badge/box (`.role-pill`, `.role-badge`) on the cover page — integrate the role name directly inside the cover title (`<h1>`) as a subordinate title line (handled automatically by `resolveCoverHeadingParts` in `engine/cover-template.mjs`).
    - **MUST** start every Level-1 chapter on its own page (`class="chapter-start"` or `buildChapterSectionHtml(...)`). Zero chapter-to-chapter collisions or `0px` touching borders.
    - **NEVER** allow orphaned headings (`break-after: avoid`), split screen cards (`break-inside: avoid`), or blank pages in the final PDF.
 3. **1-to-1 Annotation & Content Integrity:**
@@ -36,7 +36,7 @@ Every manual build is governed by **strict P0 Hard-Stop Rules**. Both the automa
    - **NEVER** ship a PDF containing `localhost` / `127.0.0.1` / `0.0.0.0`, `@@TOC:...@@` markers, `TODO`/`TBD`/`FIXME`, `Lorem ipsum`, `undefined`, `NaN`, or broken images.
    - **MUST** verify zero PII / real personal phones / real emails / identifiable real human faces / test garbage strings inside captured screenshots (3-Layer PDPA Hygiene).
 4. **Hard-Stop Exit Gate (`exit 2`):**
-   - Both `capture` and `build` run with **Strict QA Gate ON by default**. Any P0 violation (`runtimeErrors`, `overlapViolations`, `overflowX`, `brokenImages`, `COVER_LEFT_ACCENT_BORDER`, `COVER_PILL_BADGE_DISALLOWED`, `COVER_EMOJI_DISALLOWED`, `BODY_EMOJI_DISALLOWED`, `COVER_FORMAL_FONT_NOT_LOADED`, `BODY_FORMAL_FONT_NOT_LOADED`, `FORMAL_MISSING_FRONT_MATTER`, `BANNER_LEFT_ACCENT_BORDER`, `CHAPTER_MISSING_PAGE_BREAK`, `CHAPTER_PAGE_COLLISION`, `SCREEN_BOX_STEP_MISMATCH`, `LOCALHOST_LEAK`, `PDF_BLANK_PAGE`, `TOC_PAGE_DRIFT`) **MUST** block delivery (`exit 2`) and be fixed at root cause before re-building.
+   - Both `capture` and `build` run with **Strict QA Gate ON by default**. Any P0 violation (`runtimeErrors`, `overlapViolations`, `overflowX`, `brokenImages`, `COVER_LEFT_ACCENT_BORDER`, `COVER_FLOATING_ROLE_BOX_DISALLOWED`, `COVER_EMOJI_DISALLOWED`, `BODY_EMOJI_DISALLOWED`, `COVER_FORMAL_FONT_NOT_LOADED`, `BODY_FORMAL_FONT_NOT_LOADED`, `FORMAL_MISSING_FRONT_MATTER`, `BANNER_LEFT_ACCENT_BORDER`, `CHAPTER_MISSING_PAGE_BREAK`, `CHAPTER_PAGE_COLLISION`, `SCREEN_BOX_STEP_MISMATCH`, `LOCALHOST_LEAK`, `PDF_BLANK_PAGE`, `TOC_PAGE_DRIFT`) **MUST** block delivery (`exit 2`) and be fixed at root cause before re-building.
    - **NEVER** pass `--no-strict` to hide a P0 bug in a deliverable build. (`--no-strict` is strictly limited to diagnostic capture runs when logging pre-existing app bugs for the user.)
 5. **Sync Latest Engine Before Building:**
    - If the target project already has an older copy of `engine/`, **MUST** sync the latest engine with `install --force` before building so layout and QA gate fixes are active.
@@ -141,7 +141,7 @@ Coordinate with any installed testing or security skills in the target workspace
    - Confirm `reports/ui-audit-report.md` has **0 P0 failures** (`overflowX` = 0, `brokenImages` = 0, `runtimeErrors` = 0, `overlapViolations` = 0).
    - Confirm `reports/pdf-qa-report.md` reports **`Overall Gate Status: PASS`** (0 P0 violations across Cover DOM, Body DOM, and Final Merged PDF).
 2. **Mandatory AI Visual Inspection:** Open and inspect rendered `preview-pages/<manual>/page-*.png`:
-   - Cover page: clean full-bleed layout, no thick left accent border, balanced metadata, crisp logo & role label.
+   - Cover page: clean full-bleed layout, no thick left accent border, no floating role box (role name integrated directly into the cover `<h1>` title), balanced metadata, and crisp logo.
    - TOC page: exact page numbers matching real body pages, no text wrapping or overflow.
    - Every chapter start: clean new page with bottom rule, zero collision with previous chapter cards/tables.
    - Every screen block: zero split cards, zero orphaned headings, readable red numbered callouts matching steps 1-to-1, zero badge collisions, zero PII or `localhost` leaks.

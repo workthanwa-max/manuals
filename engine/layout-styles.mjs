@@ -6,7 +6,7 @@ import {
   loadEmbeddedAssets,
   toBase64DataUri,
 } from './font-assets.mjs';
-import { buildCoverHtml } from './cover-template.mjs';
+import { buildCoverHtml, resolveCoverHeadingParts } from './cover-template.mjs';
 import { buildBackCoverHtml } from './back-cover-template.mjs';
 import { renderEditorialFlow, renderScreenBlock } from './screen-block.mjs';
 import { getPageDimensions, resolveStyleProfile } from './style-profile.mjs';
@@ -21,6 +21,7 @@ export {
   renderScreenBlock,
   renderEditorialFlow,
   buildCoverHtml,
+  resolveCoverHeadingParts,
   buildBackCoverHtml,
 };
 

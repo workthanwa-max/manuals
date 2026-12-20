@@ -60,17 +60,13 @@ export async function auditCoverDom(page, options = {}) {
       }
     }
 
-    const rolePill = document.querySelector('.role-pill');
-    if (rolePill) {
-      const rStyle = window.getComputedStyle(rolePill);
-      const radius = parseFloat(rStyle.borderTopLeftRadius) || 0;
-      if (radius >= 20) {
-        issues.push({
-          severity: 'P0',
-          code: 'COVER_PILL_BADGE_DISALLOWED',
-          detail: `Cover role badge uses informal pill border-radius (${radius}px). Use formal sharp corners (<= 6px).`,
-        });
-      }
+    const floatingRoleEl = document.querySelector('.role-pill, .role-badge');
+    if (floatingRoleEl) {
+      issues.push({
+        severity: 'P0',
+        code: 'COVER_FLOATING_ROLE_BOX_DISALLOWED',
+        detail: `Cover page uses a floating role box ("${floatingRoleEl.textContent?.trim() || ''}"). Integrate the role name directly into the cover title (<h1>) instead of rendering a floating badge/box.`,
+      });
     }
 
     const loadedFonts = Array.from(document.fonts || []).filter((f) => f.status === 'loaded');

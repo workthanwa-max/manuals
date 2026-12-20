@@ -180,7 +180,7 @@ export function parseManualConfigMd(markdownText) {
 
   for (const tbl of tables) {
     const hSet = new Set(tbl.headers);
-    if (hSet.has('key') && (hSet.has('cover_title') || hSet.has('role_badge'))) {
+    if (hSet.has('key') && (hSet.has('cover_title') || hSet.has('role_badge') || hSet.has('role_label') || hSet.has('role_name'))) {
       for (const r of tbl.rows) {
         const cleanKey = String(r.key || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
         if (!cleanKey) continue;
@@ -193,9 +193,10 @@ export function parseManualConfigMd(markdownText) {
         const accentColor = r.accent_color || primaryColor;
         const safeFileKey = cleanKey.replace(/[^a-zA-Z0-9_-]/g, '_');
 
+        const roleValue = r.role_label || r.role_name || r.role_badge || '';
         roles.push({
           key: cleanKey,
-          roleBadge: r.role_badge || (isEn ? `Role: ${cleanKey}` : `บทบาท: ${cleanKey}`),
+          roleBadge: roleValue || (isEn ? `Role: ${cleanKey}` : `บทบาท: ${cleanKey}`),
           coverTitle: r.cover_title || (isEn ? `${brandName} User Manual` : `คู่มือการใช้งานระบบ ${brandName}`),
           coverSubtitle: r.cover_subtitle || '',
           targetAudience: r.target_audience || '',
@@ -234,7 +235,7 @@ export function parseManualConfigMd(markdownText) {
       key: 'user',
       roleBadge: isEn ? 'Role: User' : 'บทบาท: ผู้ใช้งาน',
       coverTitle: isEn ? `${brandName} User Manual` : `คู่มือการใช้งานระบบ ${brandName}`,
-      coverSubtitle: isEn ? 'User Operations Guide' : 'สำหรับผู้ใช้งานทั่วไป',
+      coverSubtitle: isEn ? 'Standard Operations Guide' : 'ฉบับคู่มือปฏิบัติงานมาตรฐาน',
       targetAudience: isEn ? 'Application users' : 'ผู้ใช้งานระบบ',
       theme: buildRoleTheme('#0F4C5C', '#0E7490'),
       layout: defaultLayout,

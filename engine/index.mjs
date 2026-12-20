@@ -75,6 +75,7 @@ export {
   renderEditorialFlow,
   buildDocumentCss,
   buildCoverHtml,
+  resolveCoverHeadingParts,
   buildBackCoverHtml,
 } from './layout-styles.mjs';
 

@@ -26,6 +26,7 @@ import {
   parsePpmP6,
   relativeIso,
   renderScreenBlock,
+  resolveCoverHeadingParts,
   resolveStyleProfile,
   resolveTocPagesFromText,
   sampleDominantBrandColor,
@@ -307,9 +308,11 @@ test('Style Profile: resolves editorial-guidebook & classic-formal presets, A5 s
   assert.equal(a5Editorial.page.margins.bottom, '20mm');
 
   const theme = { primary: '#0F4C5C', accent: '#0E7490', soft: '#F0F9FA', border: '#BAE6FD', phoneBorder: '#94A3B8' };
-  const coverHtml = buildCoverHtml({}, {}, { coverTitle: 'System Guide', roleBadge: 'Admin', version: 'v2.0' }, theme, { name: 'Acme Portal', productionUrl: 'https://acme.invalid' }, { styleProfile: editorial });
+  const coverHtml = buildCoverHtml({}, {}, { coverTitle: 'System Guide', roleBadge: 'Admin', version: 'v2.0' }, theme, { name: 'Acme Portal', productionUrl: 'https://acme.invalid' }, { styleProfile: editorial, lang: 'en' });
   assert.match(coverHtml, /cover-sidebar/);
   assert.match(coverHtml, /Acme Portal/);
+  assert.match(coverHtml, /<h1 class="cover-title">[\s\S]*System Guide[\s\S]*For Admin[\s\S]*<\/h1>/);
+  assert.doesNotMatch(coverHtml, /role-pill/);
 
   const backHtml = buildBackCoverHtml({}, {}, { coverTitle: 'System Guide', docCode: 'MAN-01' }, theme, { name: 'Acme Portal' }, { styleProfile: editorial, contactLines: [{ label: 'Phone', value: '02-000-0000' }] });
   assert.match(backHtml, /back-wrap/);
@@ -383,4 +386,58 @@ test('Reference Inspector & Installer: parses pdfinfo/pdffonts/PPM signals and s
   } finally {
     await rm(tmpProject, { recursive: true, force: true });
   }
+});
+
+test('Cover Role Integration: embeds role inside <h1> with prefix stripping, deduplication, and zero floating boxes across all 3 variants', () => {
+  // 1. Thai prefix stripping & automatic "สำหรับ"
+  assert.deepEqual(
+    resolveCoverHeadingParts({ coverTitle: 'คู่มือการใช้งานระบบ', roleBadge: 'บทบาท: ผู้ดูแลระบบ', coverSubtitle: 'ฉบับบริหารจัดการ' }, 'th'),
+    { title: 'คู่มือการใช้งานระบบ', roleLine: 'สำหรับผู้ดูแลระบบ', subtitle: 'ฉบับบริหารจัดการ' }
+  );
+
+  // 2. Preserves existing "สำหรับ" prefix without doubling
+  assert.deepEqual(
+    resolveCoverHeadingParts({ coverTitle: 'คู่มือการใช้งาน NovaOps', roleBadge: 'สำหรับเจ้าหน้าที่ปฏิบัติการ', coverSubtitle: 'ฉบับปฏิบัติการจริง' }, 'th'),
+    { title: 'คู่มือการใช้งาน NovaOps', roleLine: 'สำหรับเจ้าหน้าที่ปฏิบัติการ', subtitle: 'ฉบับปฏิบัติการจริง' }
+  );
+
+  // 3. Deduplicates role-phrase coverSubtitle into <h1> roleLine
+  assert.deepEqual(
+    resolveCoverHeadingParts({ coverTitle: 'คู่มือการใช้งานระบบร้านค้า', roleBadge: 'สมาชิก', coverSubtitle: 'สำหรับสมาชิกทั่วไป' }, 'th'),
+    { title: 'คู่มือการใช้งานระบบร้านค้า', roleLine: 'สำหรับสมาชิกทั่วไป', subtitle: '' }
+  );
+
+  // 4. Skips extra roleLine when role is already present inside coverTitle
+  assert.deepEqual(
+    resolveCoverHeadingParts({ coverTitle: 'คู่มือการใช้งานระบบ สำหรับผู้ดูแลระบบ', roleBadge: 'บทบาท: ผู้ดูแลระบบ', coverSubtitle: 'สำหรับผู้ดูแลระบบ' }, 'th'),
+    { title: 'คู่มือการใช้งานระบบ สำหรับผู้ดูแลระบบ', roleLine: '', subtitle: '' }
+  );
+
+  // 5. English prefix stripping & "For "
+  assert.deepEqual(
+    resolveCoverHeadingParts({ coverTitle: 'Demo App User Manual', roleBadge: 'Role: Standard User', coverSubtitle: 'Quick-Start Guide' }, 'en'),
+    { title: 'Demo App User Manual', roleLine: 'For Standard User', subtitle: 'Quick-Start Guide' }
+  );
+
+  // 6. All 3 cover variants embed role inside <h1> and render zero .role-pill floating boxes
+  const theme = { primary: '#0F4C5C', accent: '#0E7490', soft: '#F0F9FA', border: '#BAE6FD', phoneBorder: '#94A3B8' };
+  const meta = { coverTitle: 'คู่มือการใช้งานระบบ', roleBadge: 'บทบาท: ผู้ดูแลระบบ', coverSubtitle: 'ฉบับบริหารจัดการระบบ', version: 'v1.0' };
+  const brand = { name: 'Acme Portal', tagline: 'ระบบบริหารจัดการองค์กร', productionUrl: 'https://acme.invalid' };
+
+  for (const variant of ['editorial-split', 'minimal-band', 'classic-formal']) {
+    const profile = resolveStyleProfile({ preset: 'editorial-guidebook', cover: { variant } });
+    const html = buildCoverHtml({}, {}, meta, theme, brand, { styleProfile: profile, lang: 'th' });
+    assert.doesNotMatch(html, /role-pill/, `${variant} cover must not contain .role-pill`);
+    assert.match(
+      html,
+      /<h1 class="cover-title">[\s\S]*<span class="cover-title-main">คู่มือการใช้งานระบบ<\/span>[\s\S]*<span class="cover-title-role">สำหรับผู้ดูแลระบบ<\/span>[\s\S]*<\/h1>/,
+      `${variant} cover must embed role line inside <h1>`
+    );
+  }
+
+  // 7. Config loader accepts role_label and role_name aliases
+  const cfg = parseManualConfigMd(
+    '| key | role_label | cover_title |\n| :--- | :--- | :--- |\n| staff | เจ้าหน้าที่คลัง | คู่มือระบบคลังสินค้า |\n'
+  );
+  assert.equal(cfg.roles[0].roleBadge, 'เจ้าหน้าที่คลัง');
 });

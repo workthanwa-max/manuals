@@ -6,12 +6,15 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import {
+  auditCoverDom,
   buildAppendicesHtml,
   buildChapterSectionHtml,
   buildComparisonMatrixHtml,
+  buildCoverHtml,
   buildFrontMatterHtml,
   buildManuals,
   buildPartDividerHtml,
+  loadEmbeddedAssets,
   loadPlaywright,
   renderScreenBlock,
   resolveStyleProfile,
@@ -530,5 +533,58 @@ test('E2E: editorial-guidebook preset (Split Cover, Brand Footer Band, Ruled TOC
   } finally {
     server.close();
     await rm(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('E2E: auditCoverDom passes all 3 cover variants and rejects floating .role-pill boxes as P0', { skip: !hasPlaywright() }, async () => {
+  const { chromium } = loadPlaywright({});
+  const assets = loadEmbeddedAssets({ fontsDir: REPO_FONTS_DIR });
+  const theme = { primary: '#0F4C5C', accent: '#0E7490', soft: '#F0F9FA', border: '#BAE6FD', phoneBorder: '#94A3B8' };
+  const meta = {
+    docCode: 'MAN-TEST-01',
+    version: 'v1.0',
+    date: '20 ธันวาคม 2569',
+    roleBadge: 'บทบาท: ผู้ดูแลระบบ',
+    coverTitle: 'คู่มือการใช้งานระบบ',
+    coverSubtitle: 'ฉบับบริหารจัดการระบบ (Admin Guide)',
+    coverDescription: 'คู่มือการใช้งานฉบับมาตรฐานพร้อมภาพประกอบทุกหน้าจอ',
+    targetAudience: 'เจ้าหน้าที่ดูแลระบบและผู้จัดการ',
+    coverHighlights: [
+      { title: 'เริ่มต้นใช้งานไว', text: 'เข้าสู่ระบบและเริ่มปฏิบัติงานจริงได้ทันที' },
+      { title: 'ภาพประกอบชัดเจน', text: 'ชี้จุดปุ่มกดด้วยตัวเลข 1-2-3 ตรงตามขั้นตอนจริง' },
+      { title: 'ครบจบในเล่มเดียว', text: 'มีคำศัพท์ FAQ และตารางลิงก์ทางลัดท้ายเล่ม' },
+    ],
+  };
+  const brand = {
+    name: 'NovaOps Portal',
+    tagline: 'แพลตฟอร์มบริหารจัดการงานดิจิทัลสำหรับองค์กร',
+    productionUrl: 'https://portal.novaops.invalid',
+  };
+
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage();
+    for (const variant of ['editorial-split', 'minimal-band', 'classic-formal']) {
+      const profile = resolveStyleProfile({ preset: 'editorial-guidebook', cover: { variant } });
+      const html = buildCoverHtml(assets.fonts, assets, meta, theme, brand, { styleProfile: profile, lang: 'th' });
+      await page.setContent(html, { waitUntil: 'load' });
+      await page.evaluate(() => document.fonts.ready);
+      const issues = await auditCoverDom(page, { fontFamily: 'TH Sarabun New' });
+      const p0 = issues.filter((i) => i.severity === 'P0');
+      assert.equal(p0.length, 0, `${variant} cover should pass auditCoverDom with 0 P0 issues, got: ${JSON.stringify(p0)}`);
+    }
+
+    // Floating .role-pill box must trigger P0 COVER_FLOATING_ROLE_BOX_DISALLOWED
+    await page.setContent(
+      '<!DOCTYPE html><html><body><div class="cover-wrap"><div class="role-pill">บทบาท: ผู้ดูแลระบบ</div><h1>คู่มือ</h1></div></body></html>',
+      { waitUntil: 'load' }
+    );
+    const badIssues = await auditCoverDom(page, { fontFamily: 'TH Sarabun New' });
+    assert.ok(
+      badIssues.some((i) => i.severity === 'P0' && i.code === 'COVER_FLOATING_ROLE_BOX_DISALLOWED'),
+      `Expected P0 COVER_FLOATING_ROLE_BOX_DISALLOWED, got: ${JSON.stringify(badIssues)}`
+    );
+  } finally {
+    await browser.close();
   }
 });

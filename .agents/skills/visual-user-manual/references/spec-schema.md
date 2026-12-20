@@ -24,7 +24,7 @@ node engine/cli.mjs init --config ./manual-config.md --out ./manual-spec [--forc
 
 ### Supported Markdown Tables
 
-1. **Roles & Manuals:** Columns `key | role_badge | cover_title | cover_subtitle | target_audience | primary_color | accent_color | layout | viewport | login_path | login_user | login_pass | output_filename` (generates 1 theme, 1 capture flow, 1 content file, and 1 PDF per row).
+1. **Roles & Manuals:** Columns `key | role_badge | cover_title | cover_subtitle | target_audience | primary_color | accent_color | layout | viewport | login_path | login_user | login_pass | output_filename` (`role_label` / `role_name` also accepted as aliases for `role_badge`; the role name is integrated directly into the cover `<h1>` title rather than rendered as a floating box, and generates 1 theme, 1 capture flow, 1 content file, and 1 PDF per row).
 2. **PDPA / PII Scrubbing:** Columns `find | replace_with | note`
 3. **Support Contact:** Columns `channel | value`
 

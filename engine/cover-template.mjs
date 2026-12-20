@@ -5,6 +5,61 @@ function scalePt(pt, factor) {
   return `${Number((pt * factor).toFixed(1))}pt`;
 }
 
+const ROLE_PREFIX_RE = /^(?:บทบาท|ตำแหน่ง|กลุ่มผู้ใช้งาน|role)\s*[:：]\s*/i;
+const TH_ROLE_LEAD_RE = /^(?:สำหรับ|ฉบับ)\s*/;
+const EN_ROLE_LEAD_RE = /^for\s+/i;
+
+/**
+ * Resolves cover title, integrated role line (rendered inside <h1>), and subtitle
+ * without duplicating the role name across title/role/subtitle.
+ */
+export function resolveCoverHeadingParts(meta = {}, lang = 'th') {
+  const isEn = String(lang || 'th').toLowerCase() === 'en';
+  const title = String(meta.coverTitle || '').trim();
+  const rawSubtitle = String(meta.coverSubtitle || '').trim();
+  const rawRole = String(meta.roleLabel || meta.roleName || meta.roleBadge || '').trim();
+
+  const cleanedRole = rawRole.replace(ROLE_PREFIX_RE, '').trim();
+  const coreRole = cleanedRole
+    .replace(isEn ? EN_ROLE_LEAD_RE : TH_ROLE_LEAD_RE, '')
+    .trim();
+
+  const titleLower = title.toLowerCase();
+  const roleAlreadyInTitle =
+    Boolean(cleanedRole) &&
+    (titleLower.includes(cleanedRole.toLowerCase()) ||
+      (coreRole.length >= 2 && titleLower.includes(coreRole.toLowerCase())));
+
+  let roleLine = '';
+  if (cleanedRole && !roleAlreadyInTitle) {
+    if (isEn) {
+      roleLine = EN_ROLE_LEAD_RE.test(cleanedRole) ? cleanedRole : `For ${cleanedRole}`;
+    } else if (TH_ROLE_LEAD_RE.test(cleanedRole)) {
+      roleLine = cleanedRole;
+    } else {
+      roleLine = /^[A-Za-z0-9]/.test(cleanedRole) ? `สำหรับ ${cleanedRole}` : `สำหรับ${cleanedRole}`;
+    }
+  }
+
+  let subtitle = rawSubtitle;
+  if (subtitle && coreRole) {
+    const subCleaned = subtitle.replace(ROLE_PREFIX_RE, '').trim();
+    const subLower = subCleaned.toLowerCase();
+    const coreLower = coreRole.toLowerCase();
+    const subLeadsWithRole = isEn ? EN_ROLE_LEAD_RE.test(subCleaned) : TH_ROLE_LEAD_RE.test(subCleaned);
+    const subMentionsRole = subLower === coreLower || (subLeadsWithRole && subLower.includes(coreLower));
+
+    if (subMentionsRole) {
+      if (roleLine) {
+        roleLine = subCleaned;
+      }
+      subtitle = '';
+    }
+  }
+
+  return { title, roleLine, subtitle };
+}
+
 /**
  * Builds a full-bleed Cover Page HTML supporting multiple publication archetypes:
  * - `editorial-split`: Left brand color sidebar + right clean editorial showcase (GuideBook style)
@@ -37,6 +92,7 @@ export function buildCoverHtml(fonts, assets, meta, theme, brand = {}, options =
   const logoUri = assets?.logoPng || assets?.logoSvg || null;
   const heroUri = meta.heroImageDataUri || assets?.heroImage || null;
   const variant = profile.cover.variant;
+  const heading = resolveCoverHeadingParts(meta, lang);
 
   if (variant === 'editorial-split') {
     const sidebarPct = Math.round(profile.cover.sidebarRatio * 100);
@@ -103,12 +159,20 @@ export function buildCoverHtml(fonts, assets, meta, theme, brand = {}, options =
     margin: 0 0 10px 0;
   }
   .cover-title {
-    font-size: ${scalePt(34, s)}; font-weight: 700; color: #FFFFFF;
-    line-height: 1.12; margin: 0 0 12px 0;
+    font-size: ${scalePt(33, s)}; font-weight: 700; color: #FFFFFF;
+    line-height: 1.14; margin: 0 0 12px 0;
+  }
+  .cover-title-main { display: block; }
+  .cover-title-role {
+    display: block;
+    margin-top: 6px;
+    font-size: ${scalePt(22, s)}; font-weight: 700;
+    color: rgba(255, 255, 255, 0.96);
+    line-height: 1.24;
   }
   .cover-subtitle {
-    font-size: ${scalePt(19, s)}; font-weight: 400; color: rgba(255, 255, 255, 0.94);
-    line-height: 1.32; margin: 0;
+    font-size: ${scalePt(17.5, s)}; font-weight: 400; color: rgba(255, 255, 255, 0.86);
+    line-height: 1.35; margin: 0;
   }
   .sidebar-footer {
     border-top: 1px solid rgba(255, 255, 255, 0.28);
@@ -132,14 +196,6 @@ export function buildCoverHtml(fonts, assets, meta, theme, brand = {}, options =
   .main-brand-tag {
     font-size: ${scalePt(15.5, s)}; color: #334155; line-height: 1.35;
     flex: 1; min-width: 0;
-  }
-  .role-pill {
-    display: inline-flex; align-items: center; justify-content: center;
-    flex-shrink: 0; white-space: nowrap;
-    padding: 4px 12px; border-radius: 4px;
-    background: ${theme.soft}; color: ${theme.primary};
-    border: 1.5px solid ${theme.primary};
-    font-size: ${scalePt(14, s)}; font-weight: 700; line-height: 1.25;
   }
   .main-center {
     margin: auto 0;
@@ -220,8 +276,11 @@ export function buildCoverHtml(fonts, assets, meta, theme, brand = {}, options =
 
       <div class="sidebar-hero">
         <p class="sidebar-eyebrow">${escapeHtml(eyebrow)}</p>
-        <h1 class="cover-title">${escapeHtml(meta.coverTitle)}</h1>
-        ${meta.coverSubtitle ? `<p class="cover-subtitle">${escapeHtml(meta.coverSubtitle)}</p>` : ''}
+        <h1 class="cover-title">
+          <span class="cover-title-main">${escapeHtml(heading.title)}</span>
+          ${heading.roleLine ? `<span class="cover-title-role">${escapeHtml(heading.roleLine)}</span>` : ''}
+        </h1>
+        ${heading.subtitle ? `<p class="cover-subtitle">${escapeHtml(heading.subtitle)}</p>` : ''}
       </div>
 
       <div class="sidebar-footer">
@@ -234,7 +293,6 @@ export function buildCoverHtml(fonts, assets, meta, theme, brand = {}, options =
     <main class="cover-main">
       <div class="main-top">
         <div class="main-brand-tag">${escapeHtml(brandTagline || brandName)}</div>
-        ${meta.roleBadge ? `<div class="role-pill">${escapeHtml(meta.roleBadge)}</div>` : ''}
       </div>
 
       <div class="main-center">
@@ -321,17 +379,18 @@ export function buildCoverHtml(fonts, assets, meta, theme, brand = {}, options =
   }
   .brand-name { font-size: ${scalePt(22, s)}; font-weight: 700; color: #FFFFFF; }
   .brand-tag { font-size: ${scalePt(14.5, s)}; color: rgba(255,255,255,0.88); }
-  .role-pill {
-    padding: 4px 14px; border-radius: 4px; background: #FFFFFF; color: ${theme.primary};
-    border: 1px solid #FFFFFF; font-size: ${scalePt(14, s)}; font-weight: 700; white-space: nowrap;
-  }
   .band-body {
     flex: 1; padding: ${Math.round(22 * s)}mm ${Math.round(20 * s)}mm;
     display: flex; flex-direction: column; justify-content: center;
   }
   .eyebrow { font-size: ${scalePt(15, s)}; font-weight: 700; color: ${theme.primary}; margin: 0 0 8px 0; }
-  .cover-title { font-size: ${scalePt(34, s)}; font-weight: 700; color: #0F172A; line-height: 1.15; margin: 0 0 10px 0; }
-  .cover-subtitle { font-size: ${scalePt(21, s)}; font-weight: 700; color: ${theme.primary}; margin: 0 0 16px 0; }
+  .cover-title { font-size: ${scalePt(34, s)}; font-weight: 700; color: #0F172A; line-height: 1.15; margin: 0 0 12px 0; }
+  .cover-title-main { display: block; }
+  .cover-title-role {
+    display: block; margin-top: 6px;
+    font-size: ${scalePt(24, s)}; font-weight: 700; color: ${theme.primary}; line-height: 1.24;
+  }
+  .cover-subtitle { font-size: ${scalePt(18.5, s)}; font-weight: 400; color: #334155; margin: 0 0 16px 0; }
   .cover-desc { font-size: ${scalePt(17, s)}; color: #334155; line-height: 1.5; margin: 0 0 22px 0; }
   .highlight-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
   .h-card { border-top: 3px solid ${theme.primary}; padding: 10px 4px; }
@@ -357,12 +416,14 @@ export function buildCoverHtml(fonts, assets, meta, theme, brand = {}, options =
           ${brandTagline ? `<div class="brand-tag">${escapeHtml(brandTagline)}</div>` : ''}
         </div>
       </div>
-      ${meta.roleBadge ? `<div class="role-pill">${escapeHtml(meta.roleBadge)}</div>` : ''}
     </div>
     <div class="band-body">
       <p class="eyebrow">${escapeHtml(eyebrow)}</p>
-      <h1 class="cover-title">${escapeHtml(meta.coverTitle)}</h1>
-      ${meta.coverSubtitle ? `<p class="cover-subtitle">${escapeHtml(meta.coverSubtitle)}</p>` : ''}
+      <h1 class="cover-title">
+        <span class="cover-title-main">${escapeHtml(heading.title)}</span>
+        ${heading.roleLine ? `<span class="cover-title-role">${escapeHtml(heading.roleLine)}</span>` : ''}
+      </h1>
+      ${heading.subtitle ? `<p class="cover-subtitle">${escapeHtml(heading.subtitle)}</p>` : ''}
       ${meta.coverDescription ? `<p class="cover-desc">${escapeHtml(meta.coverDescription)}</p>` : ''}
       ${
         profile.cover.showHighlights && highlights.length > 0
@@ -418,14 +479,6 @@ export function buildCoverHtml(fonts, assets, meta, theme, brand = {}, options =
   }
   .brand-name { font-size: ${scalePt(22, s)}; font-weight: 700; color: ${theme.primary}; line-height: 1.1; }
   .brand-tag { font-size: ${scalePt(15, s)}; color: #475569; margin-top: 2px; }
-  .role-pill {
-    display: inline-flex; align-items: center; justify-content: center;
-    flex-shrink: 0; white-space: nowrap;
-    padding: 4px 14px; border-radius: 4px;
-    background: #FFFFFF; color: ${theme.primary};
-    border: 1.5px solid ${theme.primary};
-    font-size: ${scalePt(14.5, s)}; font-weight: 700; line-height: 1.25;
-  }
   .hero-block {
     margin: ${Math.round(18 * s)}mm 0 auto 0;
   }
@@ -435,11 +488,17 @@ export function buildCoverHtml(fonts, assets, meta, theme, brand = {}, options =
   }
   .cover-title {
     font-size: ${scalePt(32, s)}; font-weight: 700; color: #0F172A;
-    line-height: 1.18; margin: 0 0 10px 0;
+    line-height: 1.18; margin: 0 0 12px 0;
+  }
+  .cover-title-main { display: block; }
+  .cover-title-role {
+    display: block; margin-top: 6px;
+    font-size: ${scalePt(23, s)}; font-weight: 700; color: ${theme.primary};
+    line-height: 1.25;
   }
   .cover-subtitle {
-    font-size: ${scalePt(21, s)}; font-weight: 700; color: ${theme.primary};
-    line-height: 1.3; margin: 0 0 16px 0;
+    font-size: ${scalePt(18.5, s)}; font-weight: 400; color: #334155;
+    line-height: 1.35; margin: 0 0 16px 0;
   }
   .cover-desc {
     font-size: ${scalePt(17, s)}; color: #334155; line-height: 1.5;
@@ -481,13 +540,15 @@ export function buildCoverHtml(fonts, assets, meta, theme, brand = {}, options =
           ${brandTagline ? `<div class="brand-tag">${escapeHtml(brandTagline)}</div>` : ''}
         </div>
       </div>
-      ${meta.roleBadge ? `<div class="role-pill">${escapeHtml(meta.roleBadge)}</div>` : ''}
     </div>
 
     <div class="hero-block">
       <p class="eyebrow">${escapeHtml(eyebrow)}</p>
-      <h1 class="cover-title">${escapeHtml(meta.coverTitle)}</h1>
-      ${meta.coverSubtitle ? `<p class="cover-subtitle">${escapeHtml(meta.coverSubtitle)}</p>` : ''}
+      <h1 class="cover-title">
+        <span class="cover-title-main">${escapeHtml(heading.title)}</span>
+        ${heading.roleLine ? `<span class="cover-title-role">${escapeHtml(heading.roleLine)}</span>` : ''}
+      </h1>
+      ${heading.subtitle ? `<p class="cover-subtitle">${escapeHtml(heading.subtitle)}</p>` : ''}
       ${meta.coverDescription ? `<p class="cover-desc">${escapeHtml(meta.coverDescription)}</p>` : ''}
 
       ${
