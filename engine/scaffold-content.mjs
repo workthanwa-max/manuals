@@ -77,6 +77,7 @@ export function renderRoleContentMjs({ role, config, engineRel }) {
     viewportNote,
     roleBadge: role.roleBadge,
     roleThai: role.targetAudience || role.roleBadge,
+    ...(config.docControl || {}),
     coverTitle: role.coverTitle,
     coverSubtitle: role.coverSubtitle,
     coverDescription: isEn
@@ -248,6 +249,7 @@ export function build${capKey}BodyHtml({ manifestMap, tocWithPages, capturesRoot
     brand: BRAND,
     styleProfile,
     faqs: ${JSON.stringify(isEn ? [{ q: 'What if I forget my password?', a: 'Contact your system administrator for a password reset.' }] : [{ q: 'หากลืมรหัสผ่านต้องทำอย่างไร?', a: 'ติดต่อผู้ดูแลระบบหรือศูนย์ช่วยเหลือเพื่อขอรีเซ็ตรหัสผ่านใหม่' }])},
+    troubleshooting: ${JSON.stringify(isEn ? [{ symptom: 'Cannot sign in', cause: 'Incorrect account or password', fix: 'Check the entered values, then contact the administrator to reset if needed.' }, { symptom: 'Page does not load', cause: 'Network connection is unstable', fix: 'Check your internet connection and reload the page.' }] : [{ symptom: 'เข้าสู่ระบบไม่ได้', cause: 'กรอกบัญชีหรือรหัสผ่านไม่ถูกต้อง', fix: 'ตรวจสอบข้อมูลที่กรอกอีกครั้ง หากยังไม่ได้ให้ติดต่อผู้ดูแลระบบเพื่อรีเซ็ตรหัสผ่าน' }, { symptom: 'หน้าเว็บไม่โหลด', cause: 'การเชื่อมต่ออินเทอร์เน็ตไม่เสถียร', fix: 'ตรวจสอบการเชื่อมต่ออินเทอร์เน็ตแล้วโหลดหน้าใหม่' }])},
     quickUrls: ${JSON.stringify(isEn ? [{ name: 'Sign In', path: role.loginPath, desc: 'Account authentication page' }, { name: 'Home', path: '/home', desc: 'Main role workspace' }] : [{ name: 'เข้าสู่ระบบ', path: role.loginPath, desc: 'หน้าเข้าสู่ระบบ' }, { name: 'หน้าหลัก', path: '/home', desc: 'หน้าจอหลักของบทบาท' }])},
     contactTitle: ${JSON.stringify(isEn ? 'Support & Contact Channels' : 'ช่องทางติดต่อผู้ดูแลระบบ')},
     contactLines: CONTACT_LINES,

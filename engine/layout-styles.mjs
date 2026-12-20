@@ -721,6 +721,10 @@ export function buildDocumentCss(fonts, theme, options = {}) {
       gap: 0;
       border-top: 1.5px solid #0F172A;
     }
+    a.toc-row, a.toc-row:visited {
+      color: inherit;
+      text-decoration: none;
+    }
     .toc-row {
       display: flex;
       align-items: baseline;

@@ -5,6 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import {
   GOOGLE_SARABUN_SIZE_ADJUST,
+  buildAppendicesHtml,
   buildBackCoverHtml,
   buildComparisonMatrixHtml,
   buildCoverHtml,
@@ -440,4 +441,36 @@ test('Cover Role Integration: embeds role inside <h1> with prefix stripping, ded
     '| key | role_label | cover_title |\n| :--- | :--- | :--- |\n| staff | เจ้าหน้าที่คลัง | คู่มือระบบคลังสินค้า |\n'
   );
   assert.equal(cfg.roles[0].roleBadge, 'เจ้าหน้าที่คลัง');
+});
+
+test('Standards: TOC rows link to anchors, doc-control shows owner/approver/status/scope, appendix has troubleshooting', () => {
+  const toc = [
+    { id: 'doc-control', label: 'ข้อมูลเอกสาร', level: 1, page: 1 },
+    { id: 'toc', label: 'สารบัญ', level: 1, page: 2 },
+    { id: 'ch-1', label: 'บทที่ 1', level: 1, page: 3 },
+  ];
+  for (const preset of ['editorial-guidebook', 'classic-formal']) {
+    const html = buildFrontMatterHtml({
+      brand: { productionUrl: 'https://app.test' },
+      meta: {
+        coverTitle: 'ระบบ', docCode: 'MAN-01', versionCode: 'v1.0', publishedDate: '2026-01-01',
+        owner: 'ทีมพัฒนา', reviewer: 'หัวหน้าทีม', approver: 'ผู้อำนวยการ', status: 'ประกาศใช้',
+        classification: 'ภายในองค์กร', scope: 'ขอบเขตทดสอบ', requirements: ['Chrome', 'บัญชีผู้ใช้'],
+      },
+      tocEntries: toc,
+      revisionHistory: [{ version: 'v1.0', date: '2026-01-01', summary: 'ครั้งแรก', author: 'สมศรี' }],
+      styleProfile: preset,
+    });
+    assert.match(html, /<a class="toc-row [^"]*" href="#ch-1">/);
+    for (const needle of ['ทีมพัฒนา', 'หัวหน้าทีม', 'ผู้อำนวยการ', 'ประกาศใช้', 'ภายในองค์กร', 'ขอบเขตทดสอบ', 'บัญชีผู้ใช้', 'สมศรี', 'ผู้แก้ไข']) {
+      assert.ok(html.includes(needle), `${preset}: missing ${needle}`);
+    }
+  }
+  const app = buildAppendicesHtml({
+    brand: { productionUrl: 'https://app.test' },
+    troubleshooting: [{ symptom: 'เข้าไม่ได้', cause: 'รหัสผิด', fix: 'รีเซ็ต' }],
+    quickUrls: [], faqs: [], contactLines: [],
+  });
+  assert.match(app, /การแก้ปัญหาเบื้องต้น/);
+  assert.ok(app.includes('เข้าไม่ได้') && app.includes('รีเซ็ต'));
 });

@@ -284,6 +284,15 @@ export function parseManualConfigMd(markdownText) {
     version: kv.version || 'v1.0',
     versionLabel: kv.version_label || (isEn ? 'Document Version:' : 'เวอร์ชันเอกสาร:'),
     date: kv.date || new Date().toISOString().slice(0, 10),
+    docControl: {
+      owner: kv.doc_owner || '',
+      reviewer: kv.doc_reviewer || '',
+      approver: kv.doc_approver || '',
+      status: kv.doc_status || '',
+      classification: kv.doc_classification || '',
+      scope: kv.doc_scope || '',
+      requirements: (kv.doc_requirements || '').split(/[;；]/).map((x) => x.trim()).filter(Boolean),
+    },
     outputDir: kv.output_dir || '.',
     playwrightPath: kv.playwright_path || '',
     capture: {

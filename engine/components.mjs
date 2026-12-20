@@ -120,10 +120,10 @@ function buildTocSectionHtml({ tocEntries, labels, profile, theme }) {
           ? (profile.toc.showBulletSquare ? '<span class="toc-sq"></span>' : '')
           : '<span class="toc-bullet"></span>';
         return `
-        <div class="toc-row ${isChapter ? 'is-chapter' : 'is-section'}">
+        <a class="toc-row ${isChapter ? 'is-chapter' : 'is-section'}" href="#${escapeHtml(entry.id)}">
           <span class="toc-label-wrap">${marker}<span class="toc-label">${escapeHtml(entry.label)}</span></span>
           <span class="toc-page">${entry.page ?? '00'}</span>
-        </div>`;
+        </a>`;
       })
       .join('\n');
 
@@ -150,11 +150,11 @@ function buildTocSectionHtml({ tocEntries, labels, profile, theme }) {
   const tocRows = tocEntries
     .map(
       (entry) => `
-      <div class="toc-row ${entry.level === 1 ? 'is-chapter' : 'is-section'}">
+      <a class="toc-row ${entry.level === 1 ? 'is-chapter' : 'is-section'}" href="#${escapeHtml(entry.id)}">
         <span class="toc-label">${escapeHtml(entry.label)}</span>
         <span class="toc-dots"></span>
         <span class="toc-page">${entry.page ?? '00'}</span>
-      </div>`
+      </a>`
     )
     .join('\n');
 
@@ -202,6 +202,14 @@ export function buildFrontMatterHtml({
     versionCol: 'เวอร์ชัน',
     dateCol: 'วันที่',
     summaryCol: 'สรุปการปรับปรุง',
+    authorCol: 'ผู้แก้ไข',
+    ownerLabel: 'ผู้จัดทำ / เจ้าของเอกสาร',
+    reviewerLabel: 'ผู้ตรวจสอบ',
+    approverLabel: 'ผู้อนุมัติ',
+    statusLabel: 'สถานะเอกสาร',
+    classificationLabel: 'ระดับชั้นความลับ',
+    scopeTitle: 'วัตถุประสงค์และขอบเขตของคู่มือ',
+    requirementsTitle: 'ข้อกำหนดก่อนเริ่มใช้งาน',
     pdpaTitle: 'คำชี้แจงตาม พ.ร.บ. คุ้มครองข้อมูลส่วนบุคคล (PDPA Notice):',
     prefaceKicker: 'บทนำและแนวทางการอ่านคู่มือ',
     prefaceTitle: 'คำนำและวิธีใช้งานคู่มือเล่มนี้ให้เข้าใจเร็ว',
@@ -215,12 +223,35 @@ export function buildFrontMatterHtml({
     ...labels,
   };
 
+  const hasAuthor = revisionHistory.some((r) => r.author);
   const revisionRows = revisionHistory
     .map(
       (r) =>
-        `<tr><td><strong>${escapeHtml(r.version)}</strong></td><td>${escapeHtml(r.date)}</td><td>${escapeHtml(r.summary)}</td></tr>`
+        `<tr><td><strong>${escapeHtml(r.version)}</strong></td><td>${escapeHtml(r.date)}</td><td>${escapeHtml(r.summary)}</td>${hasAuthor ? `<td>${escapeHtml(r.author || '')}</td>` : ''}</tr>`
     )
     .join('\n');
+
+  const extraControlRows = [
+    [l.ownerLabel, meta.owner],
+    [l.reviewerLabel, meta.reviewer],
+    [l.approverLabel, meta.approver],
+    [l.statusLabel, meta.status],
+    [l.classificationLabel, meta.classification],
+  ]
+    .filter(([, v]) => v)
+    .map(([k, v]) => `<tr><td><strong>${escapeHtml(k)}</strong></td><td>${escapeHtml(v)}</td></tr>`)
+    .join('\n');
+  const requirementsList = Array.isArray(meta.requirements) ? meta.requirements.filter(Boolean) : [];
+  const scopeHtml =
+    meta.scope || requirementsList.length > 0
+      ? `${meta.scope ? `<h2 class="section-title">${escapeHtml(l.scopeTitle)}</h2><p>${escapeHtml(meta.scope)}</p>` : ''}${
+          requirementsList.length > 0
+            ? `<h2 class="section-title">${escapeHtml(l.requirementsTitle)}</h2><ul class="clean-list">${requirementsList
+                .map((r) => `<li>${escapeHtml(r)}</li>`)
+                .join('')}</ul>`
+            : ''
+        }`
+      : '';
 
   const symbolRows = symbolsTable
     .map(
@@ -252,6 +283,7 @@ export function buildFrontMatterHtml({
                 ${brand.productionUrl ? `<tr><td><strong>${escapeHtml(l.urlLabel)}</strong></td><td><code>${escapeHtml(brand.productionUrl)}</code></td></tr>` : ''}
                 ${meta.targetAudience ? `<tr><td><strong>${escapeHtml(l.audienceLabel)}</strong></td><td>${escapeHtml(meta.targetAudience)}</td></tr>` : ''}
                 ${meta.viewportNote ? `<tr><td><strong>${escapeHtml(l.viewportLabel)}</strong></td><td>${escapeHtml(meta.viewportNote)}</td></tr>` : ''}
+                ${extraControlRows}
               </tbody>
             </table>
           </div>
@@ -265,11 +297,12 @@ export function buildFrontMatterHtml({
             </table>`
                 : ''
             }
+            ${scopeHtml}
             ${
               revisionHistory.length > 0
                 ? `<h2 class="section-title">${escapeHtml(l.revisionTitle)}</h2>
             <table class="doc-table">
-              <thead><tr><th>${escapeHtml(l.versionCol)}</th><th>${escapeHtml(l.dateCol)}</th><th>${escapeHtml(l.summaryCol)}</th></tr></thead>
+              <thead><tr><th>${escapeHtml(l.versionCol)}</th><th>${escapeHtml(l.dateCol)}</th><th>${escapeHtml(l.summaryCol)}</th>${hasAuthor ? `<th>${escapeHtml(l.authorCol)}</th>` : ''}</tr></thead>
               <tbody>${revisionRows}</tbody>
             </table>`
                 : ''
@@ -315,6 +348,7 @@ export function buildFrontMatterHtml({
           ${brand.productionUrl ? `<tr><td><strong>${escapeHtml(l.urlLabel)}</strong></td><td><code>${escapeHtml(brand.productionUrl)}</code></td></tr>` : ''}
           ${meta.targetAudience ? `<tr><td><strong>${escapeHtml(l.audienceLabel)}</strong></td><td>${escapeHtml(meta.targetAudience)}</td></tr>` : ''}
           ${meta.viewportNote ? `<tr><td><strong>${escapeHtml(l.viewportLabel)}</strong></td><td>${escapeHtml(meta.viewportNote)}</td></tr>` : ''}
+                ${extraControlRows}
         </tbody>
       </table>
 
@@ -324,7 +358,7 @@ export function buildFrontMatterHtml({
       <h2 class="section-title">${escapeHtml(l.revisionTitle)}</h2>
       <table class="doc-table">
         <thead>
-          <tr><th style="width: 16%;">${escapeHtml(l.versionCol)}</th><th style="width: 24%;">${escapeHtml(l.dateCol)}</th><th>${escapeHtml(l.summaryCol)}</th></tr>
+          <tr><th style="width: 16%;">${escapeHtml(l.versionCol)}</th><th style="width: 24%;">${escapeHtml(l.dateCol)}</th><th>${escapeHtml(l.summaryCol)}</th>${hasAuthor ? `<th>${escapeHtml(l.authorCol)}</th>` : ''}</tr>
         </thead>
         <tbody>
           ${revisionRows}
@@ -347,6 +381,7 @@ export function buildFrontMatterHtml({
     <section class="chapter-start" id="preface">
       ${buildChapterBanner({ kicker: l.prefaceKicker, title: l.prefaceTitle, styleProfile: profile })}
       ${prefaceIntro ? `<p>${prefaceIntro}</p>` : ''}
+      ${scopeHtml}
 
       ${
         symbolsTable.length > 0
@@ -464,6 +499,7 @@ export function buildLoginIntroHtml({
 export function buildAppendicesHtml({
   brand = {},
   faqs = [],
+  troubleshooting = [],
   quickUrls = [],
   securityRules = [],
   contactTitle = 'ช่องทางติดต่อผู้ดูแลระบบ',
@@ -475,6 +511,10 @@ export function buildAppendicesHtml({
   const l = {
     faqKicker: 'ส่วนเสริมเนื้อหา · ภาคผนวก ก',
     faqTitle: 'คำถามที่พบบ่อยและการแก้ปัญหาเบื้องต้น (FAQ)',
+    troubleTitle: 'การแก้ปัญหาเบื้องต้น (Troubleshooting)',
+    troubleSymptomCol: 'อาการ / ข้อความที่พบ',
+    troubleCauseCol: 'สาเหตุที่เป็นไปได้',
+    troubleFixCol: 'วิธีแก้ไข',
     faqQPrefix: 'ถาม:',
     faqAPrefix: 'ตอบ:',
     urlsKicker: 'ส่วนเสริมเนื้อหา · ภาคผนวก ข',
@@ -531,6 +571,17 @@ export function buildAppendicesHtml({
     <section class="chapter-start" id="app-a">
       ${buildChapterBanner({ kicker: l.faqKicker, title: l.faqTitle, styleProfile })}
       ${faqHtml}
+      ${
+        troubleshooting.length > 0
+          ? `<h2 class="section-title">${escapeHtml(l.troubleTitle)}</h2>
+      <table class="doc-table allow-break">
+        <thead><tr><th style="width: 30%;">${escapeHtml(l.troubleSymptomCol)}</th><th style="width: 30%;">${escapeHtml(l.troubleCauseCol)}</th><th>${escapeHtml(l.troubleFixCol)}</th></tr></thead>
+        <tbody>${troubleshooting
+          .map((t) => `<tr><td>${escapeHtml(t.symptom)}</td><td>${escapeHtml(t.cause)}</td><td>${escapeHtml(t.fix)}</td></tr>`)
+          .join('\n')}</tbody>
+      </table>`
+          : ''
+      }
     </section>
 
     <section class="chapter-start" id="app-b">

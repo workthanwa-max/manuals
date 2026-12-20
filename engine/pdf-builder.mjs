@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {
@@ -243,6 +243,8 @@ export async function generateManualPdf(
       format: pageDims.format,
       printBackground: true,
       displayHeaderFooter: true,
+      tagged: true,
+      outline: true,
       headerTemplate,
       footerTemplate,
       margin: resolvedProfile.page.margins,
@@ -343,13 +345,25 @@ export async function generateManualPdf(
     }
 
     // 5. Merge Cover + Body (+ Back Cover) cleanly with Ghostscript
+    // Document properties (Title/Author/Subject) via pdfmark; invisible in print.
+    const psStr = (v) => `<FEFF${Buffer.from(String(v ?? ''), 'utf16le').swap16().toString('hex').toUpperCase()}>`;
+    const infoPs = path.join(tempDir, 'docinfo.ps');
+    await writeFile(
+      infoPs,
+      `[ /Title ${psStr(`${meta.coverTitle}${meta.roleBadge ? ` - ${meta.roleBadge}` : ''}`)}\n` +
+        `  /Author ${psStr(meta.owner || brand.name || '')}\n` +
+        `  /Subject ${psStr(meta.docCode ? `${meta.docCode} ${verSuffix}` : verSuffix)}\n` +
+        `  /Creator ${psStr('visual-user-manual')}\n  /DOCINFO pdfmark\n`
+    );
     execFileSync('gs', [
       '-dBATCH',
       '-dNOPAUSE',
       '-q',
       '-sDEVICE=pdfwrite',
+      '-dPrinted=false',
       `-sOutputFile=${outPdf}`,
       ...mergeInputs,
+      infoPs,
     ]);
 
     const pdfAudit = auditFinalPdf(outPdf, tocWithPages, {

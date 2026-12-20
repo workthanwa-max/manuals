@@ -29,6 +29,13 @@
 - `font_family` = TH Sarabun New
 - `fonts_dir` = assets/fonts
 - `doc_code_prefix` = MAN-APP
+- `doc_owner` =
+- `doc_reviewer` =
+- `doc_approver` =
+- `doc_status` = ประกาศใช้
+- `doc_classification` = เอกสารใช้ภายในองค์กร
+- `doc_scope` = อธิบายวัตถุประสงค์และขอบเขตการใช้งานของคู่มือฉบับนี้
+- `doc_requirements` = อุปกรณ์ที่รองรับ; เบราว์เซอร์ Chrome หรือ Safari เวอร์ชันล่าสุด; บัญชีผู้ใช้ที่ได้รับจากผู้ดูแลระบบ
 - `version` = v1.0
 - `version_label` = เวอร์ชันเอกสาร:
 - `date` = 2026-12-11
